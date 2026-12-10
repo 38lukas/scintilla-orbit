@@ -57,7 +57,7 @@ check_requirements() {
   python3 -c 'import PySide6.QtQuick' 2>/dev/null || fail "PySide6 is missing. Install it with: sudo pacman -S pyside6"
   python3 -c 'import psutil' 2>/dev/null \
     || status "$C_DIM" Info "python-psutil is missing, system values stay limited (sudo pacman -S python-psutil)"
-  command -v konsole >/dev/null 2>&1 || status "$C_DIM" Info "Konsole not found, actions cannot open a terminal"
+  command -v konsole >/dev/null 2>&1 || status "$C_DIM" Info "Konsole not found, \"Ask Claude\" cannot open a terminal"
 }
 
 # ── Schritt 2: Programm kopieren ─────────────────────────────────────────────

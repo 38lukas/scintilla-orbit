@@ -10,7 +10,7 @@ Rectangle {
 
     readonly property bool hovered: mouse.containsMouse
 
-    implicitHeight: detail ? 62 : 38
+    implicitHeight: detail ? 76 : 38
     radius: detail ? 12 : height / 2
     color: checked ? Theme.alpha(Theme.accent, 0.16) : Theme.alpha(Theme.surface, hovered ? 0.9 : 0.6)
     border.width: 1
@@ -60,6 +60,8 @@ Rectangle {
             text: chip.detail
             color: Theme.fgMuted
             font.pixelSize: 12
+            wrapMode: Text.Wrap
+            maximumLineCount: 2
         }
     }
 

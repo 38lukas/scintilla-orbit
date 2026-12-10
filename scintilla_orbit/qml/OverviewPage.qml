@@ -8,6 +8,7 @@ Flickable {
     property double now: Date.now()
     signal navigate(int index)
     signal requestInstall
+    signal requestUpdate
     signal requestSnapshot
 
     readonly property var sys: backend.system
@@ -467,7 +468,7 @@ Flickable {
                 icon: "../assets/doctor.svg"
                 title: "Update"
                 subtitle: "Checks, updates, clean up"
-                onClicked: backend.runUpdate()
+                onClicked: page.requestUpdate()
             }
             ActionButton {
                 Layout.fillWidth: true

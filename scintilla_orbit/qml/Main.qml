@@ -23,6 +23,15 @@ ApplicationWindow {
     color: Theme.base
     font.family: Theme.uiFont
 
+    // Schließen während eines Ablaufs nur nach Rückfrage; der Ablauf bekommt dann SIGHUP wie beim Schließen eines Terminals.
+    property bool quitConfirmed: false
+    onClosing: close => {
+        if (backend.actionRunning !== "" && !quitConfirmed) {
+            close.accepted = false
+            quitDialog.open()
+        }
+    }
+
     Timer {
         interval: 1000
         running: true
@@ -54,17 +63,32 @@ ApplicationWindow {
                 current: window.page
                 animating: window.animating
                 onSelected: index => window.page = index
+                onShowRun: flow => window.page = Math.max(1, ["", "install", "update", "snapshot"].indexOf(flow))
             }
 
             StackLayout {
+                id: pages
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 currentIndex: window.page
+                // Seitenwechsel: neue Seite gleitet sanft ein.
+                transform: Translate { id: pageShift }
+                onCurrentIndexChanged: pageIn.restart()
+
+                ParallelAnimation {
+                    id: pageIn
+                    NumberAnimation { target: pages; property: "opacity"; from: 0; to: 1; duration: 260; easing.type: Easing.OutCubic }
+                    NumberAnimation { target: pageShift; property: "y"; from: 14; to: 0; duration: 340; easing.type: Easing.OutCubic }
+                }
 
                 OverviewPage {
                     now: window.now
                     onNavigate: index => window.page = index
                     onRequestInstall: window.page = 1
+                    onRequestUpdate: {
+                        window.page = 2
+                        backend.runUpdate()
+                    }
                     onRequestSnapshot: {
                         window.page = 3
                         snapshotsPage.focusCreate()
@@ -121,6 +145,18 @@ ApplicationWindow {
             toast.kind = kind
             toast.opacity = 1
             toastTimer.restart()
+        }
+    }
+
+    ConfirmDialog {
+        id: quitDialog
+        danger: true
+        title: "Quit while " + backend.actionRunning + " is running?"
+        text: "The run is stopped, like closing its terminal window. A step that is half done may need to run again."
+        confirmText: "Quit"
+        onConfirmed: {
+            window.quitConfirmed = true
+            window.close()
         }
     }
 }

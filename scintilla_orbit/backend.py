@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from PySide6.QtCore import Property, QObject, QProcess, QTimer, Signal, Slot
 
 from . import collectors, parsers
+from .runner import Runner
 
 SYSTEM_INTERVAL_MS = 2000
 SLOW_INTERVAL_MS = 60_000
@@ -14,15 +15,16 @@ DOCTOR_TIMEOUT_MS = 150_000
 # Älter als das: beim Start neu prüfen, sonst nur den Zwischenspeicher zeigen.
 DOCTOR_MAX_AGE_S = 30 * 60
 
+# Kurzbeschreibungen nach dem Abschnitt "Bereiche" der README von Scintilla OS.
 AREAS = [
-    {"id": "base", "label": "Base", "text": "System update, base packages, paru"},
-    {"id": "system", "label": "System", "text": "Zen kernel, Intel and Nvidia drivers, scheduler, GRUB"},
-    {"id": "snapshots", "label": "Snapshots", "text": "Snapper for /, bootable from GRUB"},
-    {"id": "debloat", "label": "Debloat", "text": "Removes what Scintilla does not need"},
-    {"id": "claude", "label": "Claude", "text": "Claude Desktop, Claude Code, shortcuts"},
-    {"id": "apps", "label": "Apps", "text": "Chrome, VS Code, Discord, web apps, Scintilla apps"},
-    {"id": "gaming", "label": "Gaming", "text": "Steam, Heroic, GameMode, MangoHud"},
-    {"id": "theme", "label": "Theme", "text": "The ice blue Scintilla look"},
+    {"id": "base", "label": "Base", "text": "System update, base packages, Konsole, Dolphin, paru"},
+    {"id": "system", "label": "System", "text": "Zen kernel, Intel + Nvidia drivers, scx_lavd, mirrors, GRUB. Reboot after"},
+    {"id": "snapshots", "label": "Snapshots", "text": "Snapper for /, before every update, bootable from GRUB"},
+    {"id": "debloat", "label": "Debloat", "text": "Removes what Scintilla does not need (Discover)"},
+    {"id": "claude", "label": "Claude", "text": "Claude Desktop, Claude Code, shortcuts, Dolphin entry"},
+    {"id": "apps", "label": "Apps", "text": "Chrome, VS Code, Discord, web apps, Scintilla tools"},
+    {"id": "gaming", "label": "Gaming", "text": "Steam, Heroic, GameMode, MangoHud on the Nvidia GPU"},
+    {"id": "theme", "label": "Theme", "text": "Warm near-black with terracotta orange. Log out after"},
 ]
 
 
@@ -48,7 +50,6 @@ class Backend(QObject):
         self._repo = ""
         self._commits = -1
         self._snapshots = {"available": False, "loading": True, "reason": "", "items": []}
-        self._action = ""
         self._user = collectors.user_name()
         self._health = {"available": True, "running": False, "checkedAt": 0, "reason": "",
                         "checks": [], "counts": {}, "warnings": 0, "failures": 0,
@@ -63,7 +64,10 @@ class Backend(QObject):
         self._doctor_out = b""
         self._doctor_timer = QTimer(self, singleShot=True, interval=DOCTOR_TIMEOUT_MS)
         self._doctor_timer.timeout.connect(self._doctor_timeout)
-        self._konsole = None
+        self._terminal = Runner(self)
+        self._terminal.changed.connect(self.actionChanged)
+        self._terminal.finished.connect(self._flow_finished)
+        self._terminal.message.connect(self.notice)
 
         self._delivered.connect(self._on_delivered)
         self._fast = QTimer(self, interval=SYSTEM_INTERVAL_MS)
@@ -89,6 +93,7 @@ class Backend(QObject):
         if self._doctor and self._doctor.state() != QProcess.NotRunning:
             self._doctor.kill()
             self._doctor.waitForFinished(1000)
+        self._terminal.shutdown()
         self._pool.shutdown(wait=False, cancel_futures=True)
 
     # Führt einen Sammler im Hintergrund aus, höchstens einmal gleichzeitig je Art.
@@ -210,71 +215,59 @@ class Backend(QObject):
         self.healthChanged.emit()
         self.updatesChanged.emit()
 
-    # ── Aktionen in Konsole ──────────────────────────────────────────────────
+    # ── Abläufe in der App ───────────────────────────────────────────────────
 
-    # Startet einen Scintilla-Befehl in Konsole und lädt danach die Daten neu (Name, Argumente, Titel).
-    def _launch(self, name, args, title, recheck):
-        if self._konsole is not None:
-            self.notice.emit(f"{self._action} is still running in Konsole.", "warn")
+    # Startet einen Scintilla-Befehl eingebettet (Name, Argumente, Ablauf, Titel, Exit-Codes für Erfolg).
+    def _launch(self, name, args, flow, title, ok_codes=(0,)):
+        if self._terminal.running:
+            self.notice.emit(f"{self._terminal.title} is still running.", "warn")
             return
         program = collectors.find_command(name)
-        konsole = collectors.find_command("konsole")
         if not program:
             self.notice.emit(f"{name} not found. Install the Apps area of Scintilla OS.", "fail")
             return
-        if not konsole:
-            self.notice.emit("Konsole not found.", "fail")
-            return
-        process = QProcess(self)
-        # --separate: eigener Prozess, sonst endet konsole sofort und das Ende wäre nicht erkennbar.
-        process.setProgram(konsole)
-        process.setArguments(["--separate", "-e", program, *args])
+        self._terminal.start(flow, title, [program, *args], ok_codes)
 
-        def finished(*_):
-            process.deleteLater()
-            self._konsole = None
-            self._action = ""
-            self.actionChanged.emit()
-            self._poll_slow()
-            if recheck:
-                self.recheckHealth()
-
-        def failed(error):
-            if error == QProcess.FailedToStart:
-                self.notice.emit("Konsole could not be started.", "fail")
-                finished()
-
-        process.finished.connect(finished)
-        process.errorOccurred.connect(failed)
-        self._konsole = process
-        self._action = title
-        self.actionChanged.emit()
-        process.start()
+    # Nach einem Ablauf: Schnappschüsse und Commits neu lesen, nach Install und Update auch den Gesundheitscheck.
+    def _flow_finished(self, flow, _code):
+        self._poll_slow()
+        if flow in ("install", "update"):
+            self.recheckHealth()
 
     # Installiert Bereiche (leere Liste: alle).
     @Slot(list)
     def runInstall(self, areas):
         valid = {area["id"] for area in AREAS}
         chosen = [area for area in areas if area in valid]
-        self._launch("scintilla-install", chosen, "Install", True)
+        title = "Install " + (", ".join(chosen) if chosen else "all areas")
+        self._launch("scintilla-install", chosen, "install", title)
 
-    # Prüfungen, Updates und Aufräumen interaktiv.
+    # Stellt das Plasma-Standardaussehen wieder her (install.sh reset-theme).
+    @Slot()
+    def resetTheme(self):
+        self._launch("scintilla-install", ["reset-theme"], "install", "Reset theme")
+
+    # Prüfungen, Updates und Aufräumen; Exit-Code 1 heißt nur: es bleiben Fehler (FAIL).
     @Slot()
     def runUpdate(self):
-        self._launch("scintilla-doctor", ["--app"], "Update", True)
+        self._launch("scintilla-doctor", ["--app"], "update", "Update & clean up", (0, 1))
 
-    # Legt einen Schnappschuss an (Beschreibung optional).
+    # Legt einen Schnappschuss an (Beschreibung optional); ohne --app, damit nichts auf Enter wartet.
     @Slot(str)
     def createSnapshot(self, description):
         description = " ".join(description.split())
-        self._launch("scintilla-snapshot", ["--app", "create", *([description] if description else [])],
-                     "Snapshot", False)
+        self._launch("scintilla-snapshot", ["create", *([description] if description else [])], "snapshot",
+                     "Create snapshot")
 
-    # Spielt einen Schnappschuss zurück; das Skript fragt selbst noch einmal.
+    # Spielt einen Schnappschuss zurück; das Skript zeigt die Schritte und fragt selbst noch einmal.
     @Slot(int)
     def restoreSnapshot(self, number):
         if number > 0:
-            self._launch("scintilla-snapshot", ["--app", "restore", str(number)], "Restore", False)
+            self._launch("scintilla-snapshot", ["restore", str(number)], "snapshot", f"Restore snapshot #{number}")
+
+    # Testablauf ohne Systemänderung (--demo-console): Skript aus tests/fixtures.
+    def startDemo(self, script):
+        self._terminal.start("install", "Demo flow", ["bash", str(script)])
 
     # Liest die Schnappschüsse sofort neu.
     @Slot()
@@ -299,7 +292,10 @@ class Backend(QObject):
         return self._snapshots
 
     def _get_action(self):
-        return self._action
+        return self._terminal.title if self._terminal.running else ""
+
+    def _get_terminal(self):
+        return self._terminal
 
     def _get_user(self):
         return self._user
@@ -313,5 +309,6 @@ class Backend(QObject):
     updates = Property("QVariantMap", _get_updates, notify=updatesChanged)
     snapshots = Property("QVariantMap", _get_snapshots, notify=snapshotsChanged)
     actionRunning = Property(str, _get_action, notify=actionChanged)
+    terminal = Property(QObject, _get_terminal, constant=True)
     userName = Property(str, _get_user, constant=True)
     areas = Property("QVariantList", _get_areas, constant=True)

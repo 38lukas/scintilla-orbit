@@ -6,6 +6,7 @@ Card 1.0 Card.qml
 CardTitle 1.0 CardTitle.qml
 Chip 1.0 Chip.qml
 ConfirmDialog 1.0 ConfirmDialog.qml
+ConsoleView 1.0 ConsoleView.qml
 HealthPage 1.0 HealthPage.qml
 InstallPage 1.0 InstallPage.qml
 NavButton 1.0 NavButton.qml
@@ -13,6 +14,7 @@ OText 1.0 OText.qml
 OverviewPage 1.0 OverviewPage.qml
 PageHeader 1.0 PageHeader.qml
 PillButton 1.0 PillButton.qml
+PromptCard 1.0 PromptCard.qml
 Ring 1.0 Ring.qml
 Sidebar 1.0 Sidebar.qml
 SnapshotsPage 1.0 SnapshotsPage.qml

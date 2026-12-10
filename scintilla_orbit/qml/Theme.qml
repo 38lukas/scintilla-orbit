@@ -32,6 +32,14 @@ QtObject {
     readonly property color particleSprite: sparks ? yellow : fg
     readonly property color particleSpriteAlt: sparks ? accentBright : blue
 
+    // Farben für die eingebettete Konsole; ANSI-Farben der Skripte werden auf die nächste davon abgebildet.
+    readonly property var consolePalette: ({
+        fg: fg.toString(), fgMuted: fgMuted.toString(), fgDim: fgDim.toString(),
+        accent: accent.toString(), accentBright: accentBright.toString(),
+        red: red.toString(), green: green.toString(), yellow: yellow.toString(),
+        blue: blue.toString(), magenta: magenta.toString(), cyan: cyan.toString()
+    })
+
     readonly property string uiFont: "Nunito"
     readonly property string monoFont: "JetBrains Mono"
     readonly property int radius: 14

@@ -9,6 +9,11 @@ PACKAGE_DIR = Path(__file__).resolve().parent
 QML_MAIN = PACKAGE_DIR / "qml" / "Main.qml"
 ICON_FILE = PACKAGE_DIR.parent / "data" / "scintilla-orbit.svg"
 SCREENSHOT_DELAY_MS = 4000
+# Versteckter Testablauf (--demo-console): Skript aus dem Repo, das nichts ändert und kein sudo aufruft.
+DEMO_SCRIPT = PACKAGE_DIR.parent / "tests" / "fixtures" / "fake-flow.sh"
+DEMO_SECRET = "orbit-demo-secret"
+DEMO_TIMEOUT_MS = 30_000
+DEMO_ANSWER_DELAY_MS = 500
 
 
 # Liest die Kommandozeile.
@@ -17,15 +22,79 @@ def parse_args(argv):
     parser.add_argument("--screenshot", metavar="PATH", help="save a screenshot after a few seconds and quit")
     parser.add_argument("--page", choices=["overview", "install", "health", "snapshots"], default="overview",
                         help="page to open at start")
+    parser.add_argument("--demo-console", action="store_true", help=argparse.SUPPRESS)
     return parser.parse_args(argv)
+
+
+# Speichert ein Bild des Fensters; gibt zurück, ob es geklappt hat.
+def grab(window, path):
+    image = window.grabWindow()
+    ok = not image.isNull() and image.save(path)
+    print(f"Screenshot {'saved to' if ok else 'failed:'} {path}")
+    return ok
 
 
 # Speichert ein Bild des Fensters und beendet die App.
 def save_screenshot(app, window, path):
-    image = window.grabWindow()
-    ok = not image.isNull() and image.save(path)
-    print(f"Screenshot {'saved to' if ok else 'failed:'} {path}")
-    app.exit(0 if ok else 1)
+    app.exit(0 if grab(window, path) else 1)
+
+
+# Testablauf: beantwortet Frage und Passwort-Prompt, prüft, dass die Antworten ankommen und das Passwort
+# nirgends sichtbar ist; das Bild entsteht bei der letzten offenen Frage. Ergebnis: Exit-Code 0 oder 1.
+def run_demo(app, window, backend, screenshot):
+    from PySide6.QtCore import QTimer
+
+    term = backend.terminal
+    done = set()
+
+    def finish(ok, reason):
+        if "result" in done:
+            return
+        done.add("result")
+        print(f"Demo console: {'PASS' if ok else 'FAIL'} ({reason})")
+        app.exit(0 if ok else 1)
+
+    def later(step, action):
+        if step not in done:
+            done.add(step)
+            QTimer.singleShot(DEMO_ANSWER_DELAY_MS, action)
+
+    def last_question():
+        text = term.plain_text()
+        if "answer=<y>" not in text:
+            return finish(False, "answer to the question did not arrive")
+        if f"password received ({len(DEMO_SECRET)} characters)" not in text:
+            return finish(False, "password did not arrive")
+        if DEMO_SECRET in text or DEMO_SECRET in term.html:
+            return finish(False, "password is visible in the log")
+        if screenshot and not grab(window, screenshot):
+            return finish(False, "screenshot failed")
+        term.answer("y")
+
+    def on_prompt():
+        prompt = term.prompt
+        if prompt.get("kind") == "choice" and prompt.get("text") == "Install demo packages?":
+            later("question", lambda: term.answer("y"))
+        elif prompt.get("kind") == "password":
+            later("password", lambda: term.sendPassword(DEMO_SECRET))
+        elif prompt.get("kind") == "choice" and prompt.get("text") == "Finish the demo?":
+            later("last", last_question)
+
+    def on_finished(_flow, code):
+        if term.state != "done" or code != 0:
+            return finish(False, f"state {term.state}, exit {code}")
+        if "finish=<y>" not in term.plain_text():
+            return finish(False, "last answer did not arrive")
+        finish(True, "colors, question, password and auto-close work")
+
+    if not DEMO_SCRIPT.is_file():
+        print(f"Demo script not found: {DEMO_SCRIPT}", file=sys.stderr)
+        app.exit(1)
+        return
+    term.promptChanged.connect(on_prompt)
+    term.finished.connect(on_finished)
+    QTimer.singleShot(DEMO_TIMEOUT_MS, lambda: finish(False, "timeout"))
+    backend.startDemo(DEMO_SCRIPT)
 
 
 def main(argv=None):
@@ -51,7 +120,7 @@ def main(argv=None):
     backend = Backend()
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("backend", backend)
-    engine.setInitialProperties({"startPage": args.page})
+    engine.setInitialProperties({"startPage": "install" if args.demo_console else args.page})
     engine.load(QUrl.fromLocalFile(str(QML_MAIN)))
     if not engine.rootObjects():
         print("Could not load the QML interface.", file=sys.stderr)
@@ -60,7 +129,10 @@ def main(argv=None):
 
     app.aboutToQuit.connect(backend.shutdown)
     backend.start()
-    if args.screenshot:
+    if args.demo_console:
+        # Erst starten, wenn die Oberfläche ihre Farben an den Runner gegeben hat.
+        QTimer.singleShot(300, lambda: run_demo(app, window, backend, args.screenshot))
+    elif args.screenshot:
         QTimer.singleShot(SCREENSHOT_DELAY_MS, lambda: save_screenshot(app, window, args.screenshot))
     # Strg+C im Terminal beendet die App sofort.
     signal.signal(signal.SIGINT, signal.SIG_DFL)

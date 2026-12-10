@@ -7,6 +7,8 @@ Rectangle {
     property int current: 0
     property bool animating: true
     signal selected(int index)
+    // Klick auf den laufenden Ablauf: zu seiner Seite springen.
+    signal showRun(string flow)
 
     readonly property var health: backend.health
     readonly property var updates: backend.updates
@@ -92,37 +94,47 @@ Rectangle {
 
         Item { Layout.fillHeight: true }
 
-        // Laufende Aktion in Konsole.
+        // Laufender Ablauf; pulsiert und springt beim Klick zu seiner Seite.
         Rectangle {
+            id: run
+            readonly property var term: backend.terminal
+            readonly property bool waiting: (term.prompt.kind || "") !== ""
             Layout.fillWidth: true
             Layout.leftMargin: 14
             Layout.rightMargin: 14
             Layout.preferredHeight: 56
             radius: 12
             visible: backend.actionRunning !== ""
-            color: Theme.alpha(Theme.accent, 0.1)
+            color: Theme.alpha(waiting ? Theme.yellow : Theme.accent, runMouse.containsMouse ? 0.16 : 0.1)
             border.width: 1
-            border.color: Theme.alpha(Theme.accent, 0.3)
+            border.color: Theme.alpha(waiting ? Theme.yellow : Theme.accent, 0.3)
             RowLayout {
                 anchors.fill: parent
                 anchors.margins: 12
                 spacing: 10
-                StatusDot { color: Theme.accentBright; pulse: true; size: 8 }
+                StatusDot { color: run.waiting ? Theme.yellow : Theme.accentBright; pulse: true; size: 8 }
                 Column {
                     Layout.fillWidth: true
                     OText {
                         width: parent.width
-                        text: backend.actionRunning + " running"
+                        text: backend.actionRunning
                         font.pixelSize: 13
                         font.weight: Font.Bold
                     }
                     OText {
                         width: parent.width
-                        text: "in Konsole"
-                        color: Theme.fgMuted
+                        text: run.waiting ? "waiting for your answer" : "running"
+                        color: run.waiting ? Theme.yellow : Theme.fgMuted
                         font.pixelSize: 11
                     }
                 }
+            }
+            MouseArea {
+                id: runMouse
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: side.showRun(run.term.flow)
             }
         }
 
