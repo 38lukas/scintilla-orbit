@@ -1,0 +1,179 @@
+import QtQuick
+import QtQuick.Layouts
+import QtQuick.Controls.Basic
+
+// Ergebnis von scintilla-doctor: Zähler, alle Prüfungen, Aufräumen, Updates.
+Flickable {
+    id: page
+    property double now: Date.now()
+    readonly property var health: backend.health
+    readonly property var updates: backend.updates
+
+    contentHeight: column.implicitHeight + 56
+    clip: true
+    boundsBehavior: Flickable.StopAtBounds
+    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+    ColumnLayout {
+        id: column
+        x: 28
+        y: 28
+        width: page.width - 56
+        spacing: 18
+
+        PageHeader {
+            Layout.fillWidth: true
+            title: "Update & Health"
+            subtitle: page.health.running ? "Running scintilla-doctor… (read only, may take up to a minute)"
+                      : (page.health.header ? page.health.header + "  ·  " : "") + "checked " + Theme.ago(page.health.checkedAt, page.now)
+            PillButton {
+                text: page.health.running ? "Checking…" : "Re-check"
+                enabled: !page.health.running && page.health.available !== false
+                onClicked: backend.recheckHealth()
+            }
+            PillButton {
+                kind: "primary"
+                text: "Update & clean up"
+                enabled: backend.actionRunning === ""
+                onClicked: backend.runUpdate()
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 16
+            Repeater {
+                model: [
+                    { key: "OK", label: "Passed" }, { key: "NOTE", label: "Notes" },
+                    { key: "WARN", label: "Warnings" }, { key: "FAIL", label: "Failures" },
+                    { key: "UPD", label: "Updates" }
+                ]
+                delegate: Card {
+                    id: stat
+                    required property var modelData
+                    required property int index
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 92
+                    revealDelay: stat.index * 50
+                    readonly property bool isUpdates: stat.modelData.key === "UPD"
+                    readonly property int count: stat.isUpdates ? (page.updates.total || 0) : ((page.health.counts || {})[stat.modelData.key] || 0)
+                    readonly property color tone: stat.isUpdates ? (stat.count > 0 ? Theme.yellow : Theme.green) : Theme.statusColor(stat.modelData.key)
+                    Column {
+                        spacing: 2
+                        Row {
+                            spacing: 8
+                            StatusDot { anchors.verticalCenter: parent.verticalCenter; color: stat.tone }
+                            OText { text: stat.modelData.label; color: Theme.fgMuted; font.pixelSize: 12 }
+                        }
+                        OText {
+                            text: stat.isUpdates && !page.updates.known ? "–" : String(stat.count)
+                            mono: true
+                            font.pixelSize: 30
+                            font.weight: Font.DemiBold
+                        }
+                    }
+                }
+            }
+        }
+
+        Card {
+            Layout.fillWidth: true
+            Layout.preferredHeight: checks.implicitHeight + 70
+            revealDelay: 200
+            CardTitle {
+                id: checksTitle
+                width: parent.width
+                title: "Checks"
+                extra: page.health.available === false ? "" : (page.health.checks || []).length + " checks"
+            }
+            Column {
+                id: checks
+                anchors.top: checksTitle.bottom
+                anchors.topMargin: 12
+                width: parent.width
+                spacing: 2
+                OText {
+                    visible: (page.health.checks || []).length === 0
+                    width: parent.width
+                    text: page.health.available === false ? page.health.reason
+                          : page.health.running ? "The first check is running…" : "No check yet. Press Re-check."
+                    color: Theme.fgMuted
+                    wrapMode: Text.Wrap
+                }
+                Repeater {
+                    model: page.health.checks || []
+                    delegate: Rectangle {
+                        required property var modelData
+                        width: checks.width
+                        height: Math.max(36, detail.implicitHeight + 16)
+                        radius: 8
+                        color: modelData.status === "FAIL" ? Theme.alpha(Theme.red, 0.08)
+                               : modelData.status === "WARN" ? Theme.alpha(Theme.yellow, 0.06) : "transparent"
+                        StatusDot {
+                            x: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            size: 8
+                            color: Theme.statusColor(parent.modelData.status)
+                        }
+                        OText {
+                            id: name
+                            x: 32
+                            width: 130
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: parent.modelData.name
+                            font.weight: Font.Bold
+                            font.pixelSize: 13
+                        }
+                        OText {
+                            id: detail
+                            anchors.left: name.right
+                            anchors.right: parent.right
+                            anchors.rightMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: parent.modelData.detail
+                            color: parent.modelData.status === "OK" || parent.modelData.status === "SKIP" ? Theme.fgMuted : Theme.statusColor(parent.modelData.status)
+                            font.pixelSize: 13
+                            wrapMode: Text.Wrap
+                            elide: Text.ElideNone
+                        }
+                    }
+                }
+            }
+        }
+
+        Card {
+            Layout.fillWidth: true
+            Layout.preferredHeight: clean.implicitHeight + 70
+            revealDelay: 260
+            visible: (page.health.checks || []).length > 0
+            CardTitle {
+                id: cleanTitle
+                width: parent.width
+                title: "Clean up"
+                extra: (page.health.clean || {}).summary || ""
+            }
+            Column {
+                id: clean
+                anchors.top: cleanTitle.bottom
+                anchors.topMargin: 12
+                width: parent.width
+                spacing: 6
+                OText {
+                    visible: ((page.health.clean || {}).items || []).length === 0
+                    text: "Nothing worth cleaning up."
+                    color: Theme.fgMuted
+                }
+                Repeater {
+                    model: (page.health.clean || {}).items || []
+                    delegate: Row {
+                        required property var modelData
+                        spacing: 14
+                        OText { width: 130; text: parent.modelData.group; font.weight: Font.Bold; font.pixelSize: 13 }
+                        OText { width: 80; text: parent.modelData.size; mono: true; color: Theme.yellow; font.pixelSize: 13 }
+                        OText { width: clean.width - 250; text: parent.modelData.text; color: Theme.fgMuted; font.pixelSize: 13 }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,126 @@
+import QtQuick
+import QtQuick.Window
+import QtQuick.Layouts
+import QtQuick.Controls.Basic
+
+// Hauptfenster: Hintergrund, Navigation links, Seiten rechts, Hinweise unten.
+ApplicationWindow {
+    id: window
+
+    // Startseite aus der Kommandozeile (--page).
+    property string startPage: "overview"
+    property int page: Math.max(0, ["overview", "install", "health", "snapshots"].indexOf(startPage))
+    property double now: Date.now()
+    // Nur animieren, solange das Fenster zu sehen ist.
+    readonly property bool animating: visible && visibility !== Window.Minimized && visibility !== Window.Hidden
+
+    width: 1280
+    height: 800
+    minimumWidth: 1060
+    minimumHeight: 680
+    visible: true
+    title: "Scintilla Orbit"
+    color: Theme.base
+    font.family: Theme.uiFont
+
+    Timer {
+        interval: 1000
+        running: true
+        repeat: true
+        onTriggered: window.now = Date.now()
+    }
+
+    Item {
+        id: stage
+        anchors.fill: parent
+
+        HoverHandler { id: hover }
+
+        Background {
+            anchors.fill: parent
+            running: window.animating
+            pointer: hover.hovered && stage.width > 0
+                     ? Qt.point(hover.point.position.x / stage.width * 2 - 1, hover.point.position.y / stage.height * 2 - 1)
+                     : Qt.point(0, 0)
+        }
+
+        RowLayout {
+            anchors.fill: parent
+            spacing: 0
+
+            Sidebar {
+                Layout.preferredWidth: 236
+                Layout.fillHeight: true
+                current: window.page
+                animating: window.animating
+                onSelected: index => window.page = index
+            }
+
+            StackLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                currentIndex: window.page
+
+                OverviewPage {
+                    now: window.now
+                    onNavigate: index => window.page = index
+                    onRequestInstall: window.page = 1
+                    onRequestSnapshot: {
+                        window.page = 3
+                        snapshotsPage.focusCreate()
+                    }
+                }
+                InstallPage {}
+                HealthPage { now: window.now }
+                SnapshotsPage { id: snapshotsPage }
+            }
+        }
+
+        // Kurzer Hinweis unten rechts (Meldungen aus dem Backend).
+        Rectangle {
+            id: toast
+            property string kind: "info"
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: 24
+            width: Math.min(440, toastText.implicitWidth + 60)
+            height: 48
+            radius: 12
+            color: Theme.alpha(Theme.surface, 0.95)
+            border.width: 1
+            border.color: Theme.alpha(Theme.statusColor(kind === "fail" ? "FAIL" : kind === "warn" ? "WARN" : "NOTE"), 0.5)
+            opacity: 0
+            visible: opacity > 0
+            Behavior on opacity { NumberAnimation { duration: 220 } }
+
+            StatusDot {
+                x: 18
+                anchors.verticalCenter: parent.verticalCenter
+                size: 8
+                color: Theme.statusColor(toast.kind === "fail" ? "FAIL" : toast.kind === "warn" ? "WARN" : "NOTE")
+            }
+            OText {
+                id: toastText
+                x: 40
+                width: parent.width - 54
+                anchors.verticalCenter: parent.verticalCenter
+                font.pixelSize: 13
+            }
+            Timer {
+                id: toastTimer
+                interval: 5000
+                onTriggered: toast.opacity = 0
+            }
+        }
+    }
+
+    Connections {
+        target: backend
+        function onNotice(message, kind) {
+            toastText.text = message
+            toast.kind = kind
+            toast.opacity = 1
+            toastTimer.restart()
+        }
+    }
+}
