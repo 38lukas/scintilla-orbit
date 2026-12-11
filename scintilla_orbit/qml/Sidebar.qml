@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 
-// Linke Navigation: Logo oben, Seiten, unten die gerade laufende Aktion.
+// Linke Navigation: Logo oben, Seiten, unten die gerade laufende Aktion, der Leistungsmodus und die Einstellungen.
 Rectangle {
     id: side
     property int current: 0
@@ -63,21 +63,21 @@ Rectangle {
 
         NavButton {
             Layout.fillWidth: true
-            text: "Overview"
+            text: Lang.tr("Overview")
             icon: "../assets/logo.svg"
             active: side.current === 0
             onClicked: side.selected(0)
         }
         NavButton {
             Layout.fillWidth: true
-            text: "Install"
+            text: Lang.tr("Install")
             icon: "../assets/install.svg"
             active: side.current === 1
             onClicked: side.selected(1)
         }
         NavButton {
             Layout.fillWidth: true
-            text: "Update & Health"
+            text: Lang.tr("Update & Health")
             icon: "../assets/doctor.svg"
             active: side.current === 2
             badge: side.problems > 0 ? String(side.problems) : (side.updates.total > 0 ? String(side.updates.total) : "")
@@ -86,10 +86,19 @@ Rectangle {
         }
         NavButton {
             Layout.fillWidth: true
-            text: "Snapshots"
+            text: Lang.tr("Snapshots")
             icon: "../assets/snapshot.svg"
             active: side.current === 3
             onClicked: side.selected(3)
+        }
+        NavButton {
+            Layout.fillWidth: true
+            text: Lang.tr("Gaming")
+            icon: "../assets/gaming.svg"
+            active: side.current === 4
+            badge: backend.power.gaming ? Lang.tr("on") : ""
+            badgeColor: Theme.accentBright
+            onClicked: side.selected(4)
         }
 
         Item { Layout.fillHeight: true }
@@ -123,7 +132,7 @@ Rectangle {
                     }
                     OText {
                         width: parent.width
-                        text: run.waiting ? "waiting for your answer" : "running"
+                        text: run.waiting ? Lang.tr("waiting for your answer") : Lang.tr("running")
                         color: run.waiting ? Theme.yellow : Theme.fgMuted
                         font.pixelSize: 11
                     }
@@ -138,9 +147,42 @@ Rectangle {
             }
         }
 
-        OText {
+        NavButton {
+            Layout.fillWidth: true
+            Layout.topMargin: 6
+            text: Lang.tr("Settings")
+            icon: "../assets/settings.svg"
+            active: side.current === 5
+            onClicked: side.selected(5)
+        }
+
+        // Aktueller Leistungsmodus; ein Klick führt zur Seite Gaming.
+        Row {
             Layout.leftMargin: 22
             Layout.topMargin: 8
+            spacing: 8
+            visible: backend.power.available
+            StatusDot {
+                anchors.verticalCenter: parent.verticalCenter
+                size: 7
+                color: backend.power.gaming ? Theme.accentBright : Theme.fgDim
+                pulse: backend.power.gaming && side.animating
+            }
+            OText {
+                text: Lang.tr("Mode: %1", Lang.modeName(backend.power.mode))
+                color: backend.power.gaming ? Theme.accentBright : Theme.fgMuted
+                font.pixelSize: 12
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: side.selected(4)
+                }
+            }
+        }
+
+        OText {
+            Layout.leftMargin: 22
+            Layout.topMargin: 4
             text: "Scintilla OS · Arch · Plasma"
             color: Theme.fgDim
             font.pixelSize: 11

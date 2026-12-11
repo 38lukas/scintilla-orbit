@@ -9,7 +9,7 @@ ApplicationWindow {
 
     // Startseite aus der Kommandozeile (--page).
     property string startPage: "overview"
-    property int page: Math.max(0, ["overview", "install", "health", "snapshots"].indexOf(startPage))
+    property int page: Math.max(0, ["overview", "install", "health", "snapshots", "gaming", "settings"].indexOf(startPage))
     property double now: Date.now()
     // Nur animieren, solange das Fenster zu sehen ist.
     readonly property bool animating: visible && visibility !== Window.Minimized && visibility !== Window.Hidden
@@ -84,19 +84,12 @@ ApplicationWindow {
                 OverviewPage {
                     now: window.now
                     onNavigate: index => window.page = index
-                    onRequestInstall: window.page = 1
-                    onRequestUpdate: {
-                        window.page = 2
-                        backend.runUpdate()
-                    }
-                    onRequestSnapshot: {
-                        window.page = 3
-                        snapshotsPage.focusCreate()
-                    }
                 }
                 InstallPage {}
                 HealthPage { now: window.now }
-                SnapshotsPage { id: snapshotsPage }
+                SnapshotsPage {}
+                GamingPage { active: window.page === 4 }
+                SettingsPage {}
             }
         }
 
@@ -151,9 +144,9 @@ ApplicationWindow {
     ConfirmDialog {
         id: quitDialog
         danger: true
-        title: "Quit while " + backend.actionRunning + " is running?"
-        text: "The run is stopped, like closing its terminal window. A step that is half done may need to run again."
-        confirmText: "Quit"
+        title: Lang.tr("Quit while %1 is running?", backend.actionRunning)
+        text: Lang.tr("The run is stopped, like closing its terminal window. A step that is half done may need to run again.")
+        confirmText: Lang.tr("Quit")
         onConfirmed: {
             window.quitConfirmed = true
             window.close()

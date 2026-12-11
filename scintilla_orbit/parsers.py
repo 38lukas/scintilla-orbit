@@ -150,3 +150,24 @@ def parse_install_repo(text):
     if not match or match.group(1) == "@REPO@":
         return ""
     return match.group(1)
+
+
+# Liest die key=value-Zeilen von "scintilla-power status".
+def parse_power_status(text):
+    keys = {"mode": "mode", "ppd": "ppd", "epp": "epp", "scx": "scx", "scx_flags": "scxFlags",
+            "nvidia_pm": "nvidiaPm", "nvidia_status": "nvidiaStatus"}
+    result = {}
+    for line in text.splitlines():
+        key, sep, value = line.partition("=")
+        if not sep:
+            continue
+        if key == "gaming":
+            result["gaming"] = value.strip() == "yes"
+        elif key in keys:
+            result[keys[key]] = value.strip()
+    return result
+
+
+# Gibt die Namen der installierten Pakete aus den Ordnernamen der pacman-Datenbank zurück (name-version-release).
+def parse_pacman_local(entries):
+    return {entry.rsplit("-", 2)[0] for entry in entries if entry.count("-") >= 2}

@@ -31,11 +31,11 @@ Item {
 
             PageHeader {
                 Layout.fillWidth: true
-                title: "Update & Health"
-                subtitle: page.health.running ? "Running scintilla-doctor… (read only, may take up to a minute)"
-                          : (page.health.header ? page.health.header + "  ·  " : "") + "checked " + Theme.ago(page.health.checkedAt, page.now)
+                title: Lang.tr("Update & Health")
+                subtitle: page.health.running ? Lang.tr("Running scintilla-doctor… (read only, may take up to a minute)")
+                          : (page.health.header ? page.health.header + "  ·  " : "") + Lang.tr("checked %1", Theme.ago(page.health.checkedAt, page.now))
                 PillButton {
-                    text: page.health.running ? "Checking…" : "Re-check"
+                    text: page.health.running ? Lang.tr("Checking…") : Lang.tr("Re-check")
                     enabled: !page.health.running && page.health.available !== false
                     onClicked: backend.recheckHealth()
                 }
@@ -65,7 +65,7 @@ Item {
                             Row {
                                 spacing: 8
                                 StatusDot { anchors.verticalCenter: parent.verticalCenter; color: stat.tone }
-                                OText { text: stat.modelData.label; color: Theme.fgMuted; font.pixelSize: 12 }
+                                OText { text: Lang.tr(stat.modelData.label); color: Theme.fgMuted; font.pixelSize: 12 }
                             }
                             OText {
                                 text: stat.isUpdates && !page.updates.known ? "–" : String(stat.count)
@@ -86,8 +86,8 @@ Item {
                 CardTitle {
                     id: updatesTitle
                     width: parent.width
-                    title: "Updates"
-                    extra: page.updates.known ? (page.updates.source || "") : "not checked yet"
+                    title: Lang.tr("Updates")
+                    extra: page.updates.known ? (page.updates.source || "") : Lang.tr("not checked yet")
                 }
                 RowLayout {
                     anchors.top: updatesTitle.bottom
@@ -103,7 +103,7 @@ Item {
                         delegate: Column {
                             required property var modelData
                             spacing: 2
-                            OText { text: parent.modelData.label; color: Theme.fgMuted; font.pixelSize: 12 }
+                            OText { text: Lang.tr(parent.modelData.label); color: Theme.fgMuted; font.pixelSize: 12 }
                             OText {
                                 text: parent.modelData.value
                                 mono: true
@@ -115,7 +115,7 @@ Item {
                     }
                     OText {
                         Layout.fillWidth: true
-                        text: "Runs scintilla-doctor --app here: all checks, then the update list with a choice, clean up, re-check."
+                        text: Lang.tr("Runs scintilla-doctor --app here: all checks, then the update list with a choice, clean up, re-check.")
                         color: Theme.fgMuted
                         font.pixelSize: 12
                         wrapMode: Text.Wrap
@@ -123,7 +123,7 @@ Item {
                     }
                     PillButton {
                         kind: "primary"
-                        text: "Run update"
+                        text: Lang.tr("Run update")
                         enabled: backend.actionRunning === ""
                         onClicked: backend.runUpdate()
                     }
@@ -137,8 +137,8 @@ Item {
                 CardTitle {
                     id: checksTitle
                     width: parent.width
-                    title: "Checks"
-                    extra: page.health.available === false ? "" : (page.health.checks || []).length + " checks"
+                    title: Lang.tr("Checks")
+                    extra: page.health.available === false ? "" : Lang.tr("%1 checks", (page.health.checks || []).length)
                 }
                 Column {
                     id: checks
@@ -149,8 +149,8 @@ Item {
                     OText {
                         visible: (page.health.checks || []).length === 0
                         width: parent.width
-                        text: page.health.available === false ? page.health.reason
-                              : page.health.running ? "The first check is running…" : "No check yet. Press Re-check."
+                        text: page.health.available === false ? Lang.tr(page.health.reason)
+                              : page.health.running ? Lang.tr("The first check is running…") : Lang.tr("No check yet. Press Re-check.")
                         color: Theme.fgMuted
                         wrapMode: Text.Wrap
                     }
@@ -203,7 +203,7 @@ Item {
                 CardTitle {
                     id: cleanTitle
                     width: parent.width
-                    title: "Clean up"
+                    title: Lang.tr("Clean up")
                     extra: (page.health.clean || {}).summary || ""
                 }
                 Column {
@@ -214,7 +214,7 @@ Item {
                     spacing: 6
                     OText {
                         visible: ((page.health.clean || {}).items || []).length === 0
-                        text: "Nothing worth cleaning up."
+                        text: Lang.tr("Nothing worth cleaning up.")
                         color: Theme.fgMuted
                     }
                     Repeater {

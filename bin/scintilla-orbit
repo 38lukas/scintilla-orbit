@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Scintilla Orbit: startet das Dashboard, aus dem Repo oder aus ~/.local/share/scintilla-orbit.
-# Aufruf: scintilla-orbit [--page overview|install|health|snapshots] [--screenshot <pfad>]
+# Aufruf: scintilla-orbit [--page overview|install|health|snapshots|gaming|settings] [--lang en|de] [--screenshot <pfad>]
 set -euo pipefail
 
 # ── Einstellungen ────────────────────────────────────────────────────────────

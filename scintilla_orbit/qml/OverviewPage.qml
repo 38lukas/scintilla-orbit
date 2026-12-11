@@ -2,20 +2,18 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls.Basic
 
-// Übersicht: Begrüßung mit Uhr, Kacheln für System, GPU, Health, Updates, Snapshots und die drei Aktionen.
+// Übersicht: Begrüßung mit Uhr, Kacheln für System, GPU, Health, Updates, Snapshots, Leistungsmodus und Windows-Neustart.
 Flickable {
     id: page
     property double now: Date.now()
     signal navigate(int index)
-    signal requestInstall
-    signal requestUpdate
-    signal requestSnapshot
 
     readonly property var sys: backend.system
     readonly property var gpu: backend.gpu
     readonly property var health: backend.health
     readonly property var updates: backend.updates
     readonly property var snaps: backend.snapshots
+    readonly property var power: backend.power
     readonly property bool idle: backend.actionRunning === ""
 
     contentHeight: column.implicitHeight + 56
@@ -26,7 +24,7 @@ Flickable {
     // Begrüßung passend zur Tageszeit.
     function greeting() {
         const h = new Date(now).getHours()
-        const part = h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"
+        const part = h < 5 ? Lang.tr("Good night") : h < 12 ? Lang.tr("Good morning") : h < 18 ? Lang.tr("Good afternoon") : Lang.tr("Good evening")
         return backend.userName ? part + ", " + backend.userName : part
     }
 
@@ -63,7 +61,7 @@ Flickable {
                 }
                 OText {
                     Layout.fillWidth: true
-                    text: page.sys.uptime ? "Up for " + Theme.duration(page.sys.uptime) : ""
+                    text: page.sys.uptime ? Lang.tr("Up for %1", Theme.duration(page.sys.uptime)) : ""
                     color: Theme.fgDim
                     font.pixelSize: 13
                 }
@@ -83,7 +81,7 @@ Flickable {
                 }
                 OText {
                     anchors.right: parent.right
-                    text: Qt.formatDate(new Date(page.now), "dddd, d MMMM")
+                    text: new Date(page.now).toLocaleDateString(Lang.locale, Lang.tr("dddd, d MMMM"))
                     color: Theme.fgMuted
                     font.pixelSize: 13
                 }
@@ -105,7 +103,7 @@ Flickable {
                 CardTitle {
                     id: sysTitle
                     width: parent.width
-                    title: "System"
+                    title: Lang.tr("System")
                     extra: page.sys.temp !== undefined && page.sys.temp !== null ? Math.round(page.sys.temp) + " °C" : ""
                     extraColor: (page.sys.temp || 0) >= 85 ? Theme.red : (page.sys.temp || 0) >= 70 ? Theme.yellow : Theme.fgMuted
                 }
@@ -166,8 +164,8 @@ Flickable {
                             Layout.topMargin: 2
                             readonly property var bat: page.sys.battery || {}
                             text: bat.present
-                                  ? "Battery " + bat.percent + "%" + (bat.plugged === true ? "  ·  on AC power" : bat.plugged === false ? "  ·  on battery" : "")
-                                  : (bat.plugged === true ? "On AC power" : "")
+                                  ? Lang.tr("Battery %1%", bat.percent) + (bat.plugged === true ? "  ·  " + Lang.tr("on AC power") : bat.plugged === false ? "  ·  " + Lang.tr("on battery") : "")
+                                  : (bat.plugged === true ? Lang.tr("On AC power") : "")
                             color: bat.present && bat.percent <= 15 && bat.plugged === false ? Theme.red : Theme.fgMuted
                             font.pixelSize: 12
                         }
@@ -184,7 +182,7 @@ Flickable {
                             color: modelData.percent >= 95 ? Theme.red : modelData.percent >= 85 ? Theme.yellow : Theme.accent
                             label: Math.round(modelData.percent) + "%"
                             name: modelData.mount
-                            caption: Theme.bytes(modelData.total - modelData.used) + " free"
+                            caption: Lang.tr("%1 free", Theme.bytes(modelData.total - modelData.used))
                         }
                     }
                 }
@@ -203,8 +201,8 @@ Flickable {
                 CardTitle {
                     id: gpuTitle
                     width: parent.width
-                    title: "Nvidia GPU"
-                    extra: page.gpu.driver ? "Driver " + page.gpu.driver : ""
+                    title: Lang.tr("Nvidia GPU")
+                    extra: page.gpu.driver ? Lang.tr("Driver %1", page.gpu.driver) : ""
                 }
 
                 ColumnLayout {
@@ -221,8 +219,8 @@ Flickable {
                             pulse: page.gpu.state === "active"
                         }
                         OText {
-                            text: page.gpu.present ? (page.gpu.state === "sleeping" ? "Sleeping" : page.gpu.state === "active" ? "Active" : "Unknown")
-                                                   : "Not found"
+                            text: page.gpu.present ? (page.gpu.state === "sleeping" ? Lang.tr("Sleeping") : page.gpu.state === "active" ? Lang.tr("Active") : Lang.tr("Unknown"))
+                                                   : Lang.tr("Not found")
                             font.pixelSize: 26
                             font.weight: Font.Bold
                             color: gpuCard.tone
@@ -230,7 +228,7 @@ Flickable {
                     }
                     OText {
                         Layout.fillWidth: true
-                        text: page.gpu.present ? page.gpu.name : "No Nvidia graphics card in this system."
+                        text: page.gpu.present ? page.gpu.name : Lang.tr("No Nvidia graphics card in this system.")
                         color: Theme.fgMuted
                         font.pixelSize: 13
                         wrapMode: Text.Wrap
@@ -239,7 +237,7 @@ Flickable {
                     OText {
                         Layout.fillWidth: true
                         visible: page.gpu.present
-                        text: page.gpu.state === "sleeping" ? "Powered down, saving battery." : "In use or kept awake by a display."
+                        text: page.gpu.state === "sleeping" ? Lang.tr("Powered down, saving battery.") : Lang.tr("In use or kept awake by a display.")
                         color: Theme.fgDim
                         font.pixelSize: 12
                         wrapMode: Text.Wrap
@@ -262,8 +260,8 @@ Flickable {
                 CardTitle {
                     id: healthTitle
                     width: parent.width
-                    title: "Health"
-                    extra: page.health.running ? "checking…" : "checked " + Theme.ago(page.health.checkedAt, page.now)
+                    title: Lang.tr("Health")
+                    extra: page.health.running ? Lang.tr("checking…") : Lang.tr("checked %1", Theme.ago(page.health.checkedAt, page.now))
                 }
                 ColumnLayout {
                     anchors.top: healthTitle.bottom
@@ -304,8 +302,8 @@ Flickable {
                     OText {
                         Layout.fillWidth: true
                         visible: (page.health.warnings || 0) + (page.health.failures || 0) === 0
-                        text: !page.health.available ? page.health.reason
-                              : (page.health.checks || []).length ? "All checks passed." : "No check yet."
+                        text: !page.health.available ? Lang.tr(page.health.reason)
+                              : (page.health.checks || []).length ? Lang.tr("All checks passed.") : Lang.tr("No check yet.")
                         color: Theme.fgMuted
                         font.pixelSize: 12
                         wrapMode: Text.Wrap
@@ -327,7 +325,7 @@ Flickable {
                 CardTitle {
                     id: updTitle
                     width: parent.width
-                    title: "Updates"
+                    title: Lang.tr("Updates")
                     extra: page.updates.source || ""
                 }
                 ColumnLayout {
@@ -346,7 +344,7 @@ Flickable {
                             color: page.updates.total > 0 ? Theme.yellow : Theme.green
                         }
                         OText {
-                            text: page.updates.total === 1 ? "package" : "packages"
+                            text: page.updates.total === 1 ? Lang.tr("package") : Lang.tr("packages")
                             color: Theme.fgDim
                             font.pixelSize: 13
                             Layout.alignment: Qt.AlignBottom
@@ -355,7 +353,7 @@ Flickable {
                     }
                     OText {
                         Layout.fillWidth: true
-                        text: page.updates.known ? "pacman " + page.updates.pacman + "  ·  AUR " + page.updates.aur : "Unknown until the health check ran."
+                        text: page.updates.known ? "pacman " + page.updates.pacman + "  ·  AUR " + page.updates.aur : Lang.tr("Unknown until the health check ran.")
                         mono: page.updates.known
                         color: Theme.fgMuted
                         font.pixelSize: 12
@@ -363,8 +361,8 @@ Flickable {
                     OText {
                         Layout.fillWidth: true
                         text: page.updates.commits > 0
-                              ? page.updates.commits + " new Scintilla commit" + (page.updates.commits === 1 ? "" : "s") + " fetched"
-                              : page.updates.commits === 0 ? "Scintilla OS repo up to date (last fetch)" : "Scintilla OS repo: no upstream info"
+                              ? (page.updates.commits === 1 ? Lang.tr("1 new Scintilla commit fetched") : Lang.tr("%1 new Scintilla commits fetched", page.updates.commits))
+                              : page.updates.commits === 0 ? Lang.tr("Scintilla OS repo up to date (last fetch)") : Lang.tr("Scintilla OS repo: no upstream info")
                         color: page.updates.commits > 0 ? Theme.accentBright : Theme.fgDim
                         font.pixelSize: 12
                     }
@@ -386,8 +384,8 @@ Flickable {
                 CardTitle {
                     id: snapTitle
                     width: parent.width
-                    title: "Snapshots"
-                    extra: snapCard.items.length ? String(snapCard.items.length) + " total" : ""
+                    title: Lang.tr("Snapshots")
+                    extra: snapCard.items.length ? Lang.tr("%1 total", snapCard.items.length) : ""
                 }
                 ColumnLayout {
                     anchors.top: snapTitle.bottom
@@ -398,13 +396,13 @@ Flickable {
                     readonly property var newest: page.snaps.items && page.snaps.items.length ? page.snaps.items[0] : null
                     OText {
                         Layout.fillWidth: true
-                        text: parent.newest ? "#" + parent.newest.number + "  " + parent.newest.description : (page.snaps.loading ? "Loading…" : "No snapshots")
+                        text: parent.newest ? "#" + parent.newest.number + "  " + parent.newest.description : (page.snaps.loading ? Lang.tr("Loading…") : Lang.tr("No snapshots"))
                         font.pixelSize: 16
                         font.weight: Font.Bold
                     }
                     OText {
                         Layout.fillWidth: true
-                        text: parent.newest ? parent.newest.date : page.snaps.reason || ""
+                        text: parent.newest ? parent.newest.date : Lang.tr(page.snaps.reason || "")
                         mono: !!parent.newest
                         color: Theme.fgMuted
                         font.pixelSize: 12
@@ -449,35 +447,113 @@ Flickable {
             }
         }
 
-        // ── Aktionen ──
+        // ── Leistungsmodus und Windows ──
         RowLayout {
             Layout.fillWidth: true
-            Layout.topMargin: 4
+            Layout.preferredHeight: 96
             spacing: 16
-            ActionButton {
+
+            Card {
+                id: modeCard
                 Layout.fillWidth: true
-                enabled: page.idle
-                icon: "../assets/install.svg"
-                title: "Install"
-                subtitle: "Set up Scintilla areas"
-                onClicked: page.requestInstall()
+                Layout.fillHeight: true
+                Layout.preferredWidth: 1
+                revealDelay: 380
+                readonly property bool gaming: page.power.gaming === true
+                border.color: gaming ? Theme.alpha(Theme.accentBright, 0.6) : Theme.alpha(Theme.fg, 0.06)
+                RowLayout {
+                    anchors.fill: parent
+                    spacing: 14
+                    Image {
+                        source: "../assets/gaming.svg"
+                        sourceSize: Qt.size(104, 104)
+                        Layout.preferredWidth: 52
+                        Layout.preferredHeight: 52
+                    }
+                    Column {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        OText {
+                            width: parent.width
+                            text: Lang.tr("Power mode").toUpperCase()
+                            color: Theme.fgMuted
+                            font.pixelSize: 11
+                            font.letterSpacing: 1.6
+                            font.weight: Font.Bold
+                        }
+                        OText {
+                            width: parent.width
+                            text: page.power.available ? Lang.modeName(page.power.mode) : Lang.tr("Not set up")
+                            color: modeCard.gaming ? Theme.accentBright : Theme.fg
+                            font.pixelSize: 20
+                            font.weight: Font.Bold
+                        }
+                        OText {
+                            width: parent.width
+                            text: !page.power.available ? Lang.tr("Run: bash install.sh apps")
+                                  : modeCard.gaming ? Lang.tr("Until the next reboot") : Lang.tr("Switch on the Gaming page")
+                            color: Theme.fgDim
+                            font.pixelSize: 12
+                        }
+                    }
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: page.navigate(4)
+                }
             }
-            ActionButton {
+
+            Card {
                 Layout.fillWidth: true
-                enabled: page.idle
-                icon: "../assets/doctor.svg"
-                title: "Update"
-                subtitle: "Checks, updates, clean up"
-                onClicked: page.requestUpdate()
-            }
-            ActionButton {
-                Layout.fillWidth: true
-                enabled: page.idle
-                icon: "../assets/snapshot.svg"
-                title: "Snapshot"
-                subtitle: "Save the system state now"
-                onClicked: page.requestSnapshot()
+                Layout.fillHeight: true
+                Layout.preferredWidth: 2
+                revealDelay: 440
+                RowLayout {
+                    anchors.fill: parent
+                    spacing: 14
+                    Image {
+                        source: "../assets/windows.svg"
+                        sourceSize: Qt.size(104, 104)
+                        Layout.preferredWidth: 52
+                        Layout.preferredHeight: 52
+                    }
+                    Column {
+                        Layout.fillWidth: true
+                        spacing: 2
+                        OText {
+                            width: parent.width
+                            text: Lang.tr("Reboot with Windows")
+                            font.pixelSize: 18
+                            font.weight: Font.Bold
+                        }
+                        OText {
+                            width: parent.width
+                            text: page.power.available ? Lang.tr("Starts Windows once. The start after that is Linux again.")
+                                                       : Lang.tr("The helper scintilla-power is missing. Run: bash install.sh apps")
+                            color: page.power.available ? Theme.fgMuted : Theme.yellow
+                            font.pixelSize: 12
+                            wrapMode: Text.Wrap
+                            maximumLineCount: 2
+                        }
+                    }
+                    PillButton {
+                        text: Lang.tr("Reboot…")
+                        enabled: page.power.available && !page.power.busy
+                        onClicked: windowsDialog.open()
+                    }
+                }
             }
         }
+    }
+
+    ConfirmDialog {
+        id: windowsDialog
+        danger: true
+        title: Lang.tr("Reboot into Windows?")
+        text: Lang.tr("The laptop restarts now and starts Windows once. After that it starts Linux again. Save your work first.")
+              + (page.idle ? "" : "\n\n" + Lang.tr("Warning: %1 is still running and will be cut off.", backend.actionRunning))
+        confirmText: Lang.tr("Reboot now")
+        onConfirmed: backend.rebootWindows()
     }
 }

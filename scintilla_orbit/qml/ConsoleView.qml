@@ -40,10 +40,10 @@ Item {
     }
 
     readonly property string statusText: {
-        if (running) return term.cancelling ? "Cancelling…" : asking ? "Waiting for you" : "Running"
-        if (term.state === "cancelled") return "Cancelled"
-        if (term.state === "failed") return term.exitCode < 0 ? "Failed (signal " + -term.exitCode + ")" : "Failed (exit " + term.exitCode + ")"
-        return term.flow === "update" && term.exitCode === 1 ? "Done · failures remain" : "Done"
+        if (running) return term.cancelling ? Lang.tr("Cancelling…") : asking ? Lang.tr("Waiting for you") : Lang.tr("Running")
+        if (term.state === "cancelled") return Lang.tr("Cancelled")
+        if (term.state === "failed") return term.exitCode < 0 ? Lang.tr("Failed (signal %1)", -term.exitCode) : Lang.tr("Failed (exit %1)", term.exitCode)
+        return term.flow === "update" && term.exitCode === 1 ? Lang.tr("Done · failures remain") : Lang.tr("Done")
     }
     readonly property color statusColor: running ? (asking ? Theme.yellow : Theme.accentBright)
                                          : term.state === "done" ? (term.exitCode === 0 ? Theme.green : Theme.yellow)
@@ -100,26 +100,26 @@ Item {
                     }
                 }
                 PillButton {
-                    text: "Copy"
+                    text: Lang.tr("Copy")
                     onClicked: view.term.copyAll()
                 }
                 PillButton {
                     visible: view.running
                     enabled: !view.term.cancelling
                     kind: "danger"
-                    text: "Stop"
+                    text: Lang.tr("Stop")
                     onClicked: cancelDialog.open()
                 }
                 PillButton {
                     visible: !view.running
-                    text: "Run again"
+                    text: Lang.tr("Run again")
                     enabled: backend.actionRunning === ""
                     onClicked: view.term.rerun()
                 }
                 PillButton {
                     visible: !view.running
                     kind: "primary"
-                    text: "Back"
+                    text: Lang.tr("Back")
                     onClicked: view.term.reset()
                 }
             }
@@ -171,7 +171,7 @@ Item {
                     anchors.bottom: parent.bottom
                     anchors.margins: 14
                     visible: !flick.follow
-                    text: "↓ Follow"
+                    text: Lang.tr("↓ Follow")
                     onClicked: {
                         flick.follow = true
                         flick.contentY = Math.max(0, flick.contentHeight - flick.height)
@@ -199,7 +199,7 @@ Item {
                 TextField {
                     id: freeText
                     Layout.fillWidth: true
-                    placeholderText: "Type an answer and press Enter (empty: just Enter)"
+                    placeholderText: Lang.tr("Type an answer and press Enter (empty: just Enter)")
                     placeholderTextColor: Theme.fgDim
                     color: Theme.fg
                     font.family: Theme.monoFont
@@ -218,7 +218,7 @@ Item {
                     }
                 }
                 PillButton {
-                    text: "Send"
+                    text: Lang.tr("Send")
                     onClicked: freeText.accepted()
                 }
             }
@@ -228,10 +228,9 @@ Item {
     ConfirmDialog {
         id: cancelDialog
         danger: true
-        title: "Stop " + view.term.title + "?"
-        text: "Orbit sends Ctrl+C to the script, like closing it in a terminal. Package managers stop cleanly; "
-              + "a step that is half done may need to run again."
-        confirmText: "Stop"
+        title: Lang.tr("Stop %1?", view.term.title)
+        text: Lang.tr("Orbit sends Ctrl+C to the script, like closing it in a terminal. Package managers stop cleanly; a step that is half done may need to run again.")
+        confirmText: Lang.tr("Stop")
         onConfirmed: view.term.cancel()
     }
 }

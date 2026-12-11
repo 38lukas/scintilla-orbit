@@ -6,11 +6,6 @@ import QtQuick.Controls.Basic
 Item {
     id: root
 
-    // Setzt den Fokus ins Beschreibungsfeld (Aktion "Snapshot" der Übersicht).
-    function focusCreate() {
-        description.forceActiveFocus()
-    }
-
     Flickable {
         id: page
         anchors.fill: parent
@@ -35,10 +30,10 @@ Item {
 
             PageHeader {
                 Layout.fillWidth: true
-                title: "Snapshots"
-                subtitle: "Snapper keeps snapshots of / before every package update. A restore keeps your current system as @old-<date>."
+                title: Lang.tr("Snapshots")
+                subtitle: Lang.tr("Snapper keeps snapshots of / before every package update. A restore keeps your current system as @old-<date>.")
                 PillButton {
-                    text: "Refresh"
+                    text: Lang.tr("Refresh")
                     onClicked: backend.refreshSnapshots()
                 }
             }
@@ -52,7 +47,7 @@ Item {
                     TextField {
                         id: description
                         Layout.fillWidth: true
-                        placeholderText: "Description (optional), e.g. Before driver update"
+                        placeholderText: Lang.tr("Description (optional), e.g. Before driver update")
                         placeholderTextColor: Theme.fgDim
                         color: Theme.fg
                         font.family: Theme.uiFont
@@ -71,7 +66,7 @@ Item {
                     PillButton {
                         id: create
                         kind: "primary"
-                        text: "Create snapshot"
+                        text: Lang.tr("Create snapshot")
                         enabled: page.idle
                         onClicked: {
                             backend.createSnapshot(description.text)
@@ -88,8 +83,8 @@ Item {
                 CardTitle {
                     id: timelineTitle
                     width: parent.width
-                    title: "Timeline"
-                    extra: (page.snaps.items || []).length ? (page.snaps.items || []).length + " snapshots, newest first" : ""
+                    title: Lang.tr("Timeline")
+                    extra: (page.snaps.items || []).length ? Lang.tr("%1 snapshots, newest first", (page.snaps.items || []).length) : ""
                 }
                 Column {
                     id: timeline
@@ -115,14 +110,14 @@ Item {
                         OText {
                             width: parent.width
                             horizontalAlignment: Text.AlignHCenter
-                            text: page.snaps.loading ? "Loading snapshots…" : page.snaps.available ? "No snapshots yet." : "Snapshots unavailable"
+                            text: page.snaps.loading ? Lang.tr("Loading snapshots…") : page.snaps.available ? Lang.tr("No snapshots yet.") : Lang.tr("Snapshots unavailable")
                             font.pixelSize: 16
                             font.weight: Font.Bold
                         }
                         OText {
                             width: parent.width
                             horizontalAlignment: Text.AlignHCenter
-                            text: page.snaps.available ? "Create the first one above." : (page.snaps.reason || "")
+                            text: page.snaps.available ? Lang.tr("Create the first one above.") : Lang.tr(page.snaps.reason || "")
                             color: Theme.fgMuted
                             wrapMode: Text.Wrap
                         }
@@ -189,7 +184,7 @@ Item {
                                         spacing: 2
                                         OText {
                                             width: parent.width
-                                            text: entry.modelData.description || (entry.manual ? "Manual snapshot" : "Automatic snapshot")
+                                            text: entry.modelData.description || (entry.manual ? Lang.tr("Manual snapshot") : Lang.tr("Automatic snapshot"))
                                             font.pixelSize: 14
                                             font.weight: Font.Bold
                                         }
@@ -209,14 +204,14 @@ Item {
                                         OText {
                                             id: typeText
                                             anchors.centerIn: parent
-                                            text: entry.modelData.important ? entry.modelData.type + " · important" : entry.modelData.type
+                                            text: entry.modelData.important ? Lang.tr("%1 · important", entry.modelData.type) : entry.modelData.type
                                             color: entry.manual ? Theme.accentBright : Theme.fgMuted
                                             font.pixelSize: 11
                                         }
                                     }
                                     PillButton {
                                         id: restoreButton
-                                        text: "Restore"
+                                        text: Lang.tr("Restore")
                                         kind: "danger"
                                         enabled: page.idle
                                         opacity: !restoreButton.enabled ? 0.4 : rowMouse.containsMouse || restoreButton.hovered ? 1 : 0.55
@@ -236,10 +231,9 @@ Item {
         ConfirmDialog {
             id: confirm
             danger: true
-            title: "Restore snapshot #" + page.restoreNumber + "?"
-            text: "scintilla-snapshot runs here, shows exactly what will happen and asks again before changing anything. "
-                  + "Your current system is kept as @old-<date>. Reboot afterwards."
-            confirmText: "Continue"
+            title: Lang.tr("Restore snapshot #%1?", page.restoreNumber)
+            text: Lang.tr("scintilla-snapshot runs here, shows exactly what will happen and asks again before changing anything. Your current system is kept as @old-<date>. Reboot afterwards.")
+            confirmText: Lang.tr("Continue")
             onConfirmed: backend.restoreSnapshot(page.restoreNumber)
         }
     }

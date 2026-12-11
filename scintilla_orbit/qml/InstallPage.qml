@@ -37,8 +37,8 @@ Item {
 
             PageHeader {
                 Layout.fillWidth: true
-                title: "Install"
-                subtitle: "Pick the areas to set up. Every area is safe to run again; finished steps are skipped."
+                title: Lang.tr("Install")
+                subtitle: Lang.tr("Pick the areas to set up. Every area is safe to run again; finished steps are skipped.")
             }
 
             Card {
@@ -47,15 +47,15 @@ Item {
                 CardTitle {
                     id: areasTitle
                     width: parent.width
-                    title: "Areas"
-                    extra: root.all ? "all areas, in fixed order" : root.selected.length + " selected"
+                    title: Lang.tr("Areas")
+                    extra: root.all ? Lang.tr("all areas, in fixed order") : Lang.tr("%1 selected", root.selected.length)
                 }
                 Chip {
                     id: allChip
                     anchors.top: areasTitle.bottom
                     anchors.topMargin: 14
                     width: 180
-                    title: "All areas"
+                    title: Lang.tr("All areas")
                     checked: root.all
                     onToggled: root.selected = []
                 }
@@ -72,8 +72,8 @@ Item {
                         delegate: Chip {
                             required property var modelData
                             Layout.fillWidth: true
-                            title: modelData.label
-                            detail: modelData.text
+                            title: Lang.tr(modelData.label)
+                            detail: Lang.tr(modelData.text)
                             checked: root.selected.indexOf(modelData.id) >= 0
                             onToggled: root.toggle(modelData.id)
                         }
@@ -100,7 +100,7 @@ Item {
                         }
                         OText {
                             width: parent.width
-                            text: "Runs right here. It offers a git pull first and asks for your password where sudo is needed."
+                            text: Lang.tr("Runs right here. It offers a git pull first and asks for your password where sudo is needed.")
                             color: Theme.fgMuted
                             font.pixelSize: 12
                             wrapMode: Text.Wrap
@@ -108,7 +108,7 @@ Item {
                     }
                     PillButton {
                         kind: "primary"
-                        text: root.all ? "Install all" : "Install selected"
+                        text: root.all ? Lang.tr("Install all") : Lang.tr("Install selected")
                         enabled: root.idle
                         onClicked: backend.runInstall(root.selected)
                     }
@@ -129,14 +129,14 @@ Item {
                         spacing: 4
                         OText {
                             width: parent.width
-                            text: "Reset theme"
+                            text: Lang.tr("Reset theme")
                             color: Theme.red
                             font.pixelSize: 14
                             font.weight: Font.Bold
                         }
                         OText {
                             width: parent.width
-                            text: "Back to Breeze Dark, the Breeze cursor and Plasma's default fonts. Packages and theme files stay."
+                            text: Lang.tr("Back to Breeze Dark, the Breeze cursor and Plasma's default fonts. Packages and theme files stay.")
                             color: Theme.fgMuted
                             font.pixelSize: 12
                             wrapMode: Text.Wrap
@@ -144,7 +144,7 @@ Item {
                     }
                     PillButton {
                         kind: "danger"
-                        text: "Reset theme…"
+                        text: Lang.tr("Reset theme…")
                         enabled: root.idle
                         onClicked: resetDialog.open()
                     }
@@ -163,10 +163,9 @@ Item {
     ConfirmDialog {
         id: resetDialog
         danger: true
-        title: "Reset the Scintilla look?"
-        text: "Runs install.sh reset-theme: Breeze Dark, the Breeze cursor and Plasma's default fonts come back, "
-              + "only where Scintilla set them. Log out and back in afterwards."
-        confirmText: "Reset theme"
+        title: Lang.tr("Reset the Scintilla look?")
+        text: Lang.tr("Runs install.sh reset-theme: Breeze Dark, the Breeze cursor and Plasma's default fonts come back, only where Scintilla set them. Log out and back in afterwards.")
+        confirmText: Lang.tr("Reset theme")
         onConfirmed: backend.resetTheme()
     }
 }

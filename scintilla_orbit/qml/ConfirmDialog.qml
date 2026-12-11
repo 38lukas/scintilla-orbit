@@ -55,7 +55,7 @@ Popup {
             Layout.topMargin: 6
             spacing: 10
             PillButton {
-                text: "Cancel"
+                text: Lang.tr("Cancel")
                 onClicked: dialog.close()
             }
             PillButton {

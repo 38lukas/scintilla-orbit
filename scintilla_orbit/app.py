@@ -20,8 +20,9 @@ DEMO_ANSWER_DELAY_MS = 500
 def parse_args(argv):
     parser = argparse.ArgumentParser(prog="scintilla-orbit", description="Scintilla OS dashboard")
     parser.add_argument("--screenshot", metavar="PATH", help="save a screenshot after a few seconds and quit")
-    parser.add_argument("--page", choices=["overview", "install", "health", "snapshots"], default="overview",
-                        help="page to open at start")
+    parser.add_argument("--page", choices=["overview", "install", "health", "snapshots", "gaming", "settings"],
+                        default="overview", help="page to open at start")
+    parser.add_argument("--lang", choices=["en", "de"], help="language for this start only (the saved setting stays)")
     parser.add_argument("--demo-console", action="store_true", help=argparse.SUPPRESS)
     return parser.parse_args(argv)
 
@@ -117,7 +118,7 @@ def main(argv=None):
     app.setDesktopFileName("scintilla-orbit")
     app.setWindowIcon(QIcon.fromTheme("scintilla-orbit", QIcon(str(ICON_FILE))))
 
-    backend = Backend()
+    backend = Backend(language=args.lang)
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("backend", backend)
     engine.setInitialProperties({"startPage": "install" if args.demo_console else args.page})

@@ -73,18 +73,18 @@ QtObject {
     function duration(seconds) {
         const s = Math.max(0, Math.floor(seconds))
         const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60)
-        if (d > 0) return d + "d " + h + "h"
-        if (h > 0) return h + "h " + m + "m"
-        return m + "m"
+        if (d > 0) return Lang.tr("%1d %2h", d, h)
+        if (h > 0) return Lang.tr("%1h %2m", h, m)
+        return Lang.tr("%1m", m)
     }
 
     // Zeitpunkt (Unix-Sekunden) relativ zu jetzt, z. B. "5 min ago".
     function ago(epoch, now) {
-        if (!epoch) return "never"
+        if (!epoch) return Lang.tr("never")
         const s = Math.max(0, Math.floor(now / 1000 - epoch))
-        if (s < 60) return "just now"
-        if (s < 3600) return Math.floor(s / 60) + " min ago"
-        if (s < 86400) return Math.floor(s / 3600) + " h ago"
-        return Math.floor(s / 86400) + " d ago"
+        if (s < 60) return Lang.tr("just now")
+        if (s < 3600) return Lang.tr("%1 min ago", Math.floor(s / 60))
+        if (s < 86400) return Lang.tr("%1 h ago", Math.floor(s / 3600))
+        return Lang.tr("%1 d ago", Math.floor(s / 86400))
     }
 }

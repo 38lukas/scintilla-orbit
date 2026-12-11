@@ -4,8 +4,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from PySide6.QtCore import Property, QObject, QProcess, QTimer, Signal, Slot
+from PySide6.QtGui import QGuiApplication
 
-from . import collectors, parsers
+from . import collectors, i18n, parsers, settings
 from .runner import Runner
 
 SYSTEM_INTERVAL_MS = 2000
@@ -15,7 +16,10 @@ DOCTOR_TIMEOUT_MS = 150_000
 # Älter als das: beim Start neu prüfen, sonst nur den Zwischenspeicher zeigen.
 DOCTOR_MAX_AGE_S = 30 * 60
 
-# Kurzbeschreibungen nach dem Abschnitt "Bereiche" der README von Scintilla OS.
+# Exit-Codes von pkexec: Anmeldung abgebrochen oder nicht erlaubt.
+PKEXEC_DENIED = (126, 127)
+
+# Kurzbeschreibungen nach dem Abschnitt "Bereiche" der README von Scintilla OS; die Oberfläche übersetzt sie.
 AREAS = [
     {"id": "base", "label": "Base", "text": "System update, base packages, Konsole, Dolphin, paru"},
     {"id": "system", "label": "System", "text": "Zen kernel, Intel + Nvidia drivers, scx_lavd, mirrors, GRUB. Reboot after"},
@@ -35,12 +39,21 @@ class Backend(QObject):
     updatesChanged = Signal()
     snapshotsChanged = Signal()
     actionChanged = Signal()
+    powerChanged = Signal()
+    gamingChanged = Signal()
+    languageChanged = Signal()
     notice = Signal(str, str)
     # Ergebnisse aus dem Hintergrund-Thread kommen über dieses Signal in den GUI-Thread.
     _delivered = Signal(str, object)
 
-    def __init__(self, parent=None):
+    # language: Sprache nur für diesen Start (--lang), ohne die gespeicherte Einstellung zu ändern.
+    def __init__(self, parent=None, language=None):
         super().__init__(parent)
+        saved = settings.load().get("language")
+        self._lang = next((lang for lang in (language, saved) if lang in i18n.LANGUAGES), i18n.system_language())
+        self._power = {**collectors.power_status(helper=""), "busy": False, "pending": ""}
+        self._power_proc = None
+        self._gaming = []
         self._pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="orbit")
         self._pending = set()
         self._cpu_history = []
@@ -65,6 +78,7 @@ class Backend(QObject):
         self._doctor_timer = QTimer(self, singleShot=True, interval=DOCTOR_TIMEOUT_MS)
         self._doctor_timer.timeout.connect(self._doctor_timeout)
         self._terminal = Runner(self)
+        self._terminal.translate = self._tr
         self._terminal.changed.connect(self.actionChanged)
         self._terminal.finished.connect(self._flow_finished)
         self._terminal.message.connect(self.notice)
@@ -93,6 +107,10 @@ class Backend(QObject):
         if self._doctor and self._doctor.state() != QProcess.NotRunning:
             self._doctor.kill()
             self._doctor.waitForFinished(1000)
+        # Der Helfer selbst läuft als root weiter und bringt den Moduswechsel zu Ende.
+        if self._power_proc is not None:
+            self._power_proc.finished.disconnect(self._power_finished)
+            self._power_proc.errorOccurred.disconnect(self._power_error)
         self._terminal.shutdown()
         self._pool.shutdown(wait=False, cancel_futures=True)
 
@@ -127,6 +145,7 @@ class Backend(QObject):
             repo = collectors.scintilla_repo()
             return repo, collectors.commits_behind(repo)
         self._submit("commits", commits)
+        self.refreshGaming()
 
     # Übernimmt ein Ergebnis aus dem Hintergrund im GUI-Thread.
     @Slot(str, object)
@@ -152,6 +171,12 @@ class Backend(QObject):
             self._repo, behind = result
             self._commits = -1 if behind is None else behind
             self.updatesChanged.emit()
+        elif kind == "power":
+            self._power = {**result, "busy": self._power["busy"], "pending": self._power["pending"]}
+            self.powerChanged.emit()
+        elif kind == "gaming":
+            self._gaming = result
+            self.gamingChanged.emit()
 
     # ── Doctor ───────────────────────────────────────────────────────────────
 
@@ -207,7 +232,7 @@ class Backend(QObject):
         if not parsed or not parsed["checks"]:
             self._health.update(running=False)
             self.healthChanged.emit()
-            self.notice.emit("Health check failed or timed out.", "warn")
+            self.notice.emit(self._tr("Health check failed or timed out."), "warn")
             return
         parsed["checkedAt"] = int(time.time())
         collectors.save_doctor_cache(parsed)
@@ -220,11 +245,11 @@ class Backend(QObject):
     # Startet einen Scintilla-Befehl eingebettet (Name, Argumente, Ablauf, Titel, Exit-Codes für Erfolg).
     def _launch(self, name, args, flow, title, ok_codes=(0,)):
         if self._terminal.running:
-            self.notice.emit(f"{self._terminal.title} is still running.", "warn")
+            self.notice.emit(self._tr("%1 is still running.", self._terminal.title), "warn")
             return
         program = collectors.find_command(name)
         if not program:
-            self.notice.emit(f"{name} not found. Install the Apps area of Scintilla OS.", "fail")
+            self.notice.emit(self._tr("%1 not found. Install the Apps area of Scintilla OS.", name), "fail")
             return
         self._terminal.start(flow, title, [program, *args], ok_codes)
 
@@ -239,31 +264,32 @@ class Backend(QObject):
     def runInstall(self, areas):
         valid = {area["id"] for area in AREAS}
         chosen = [area for area in areas if area in valid]
-        title = "Install " + (", ".join(chosen) if chosen else "all areas")
+        title = self._tr("Install %1", ", ".join(chosen)) if chosen else self._tr("Install all areas")
         self._launch("scintilla-install", chosen, "install", title)
 
     # Stellt das Plasma-Standardaussehen wieder her (install.sh reset-theme).
     @Slot()
     def resetTheme(self):
-        self._launch("scintilla-install", ["reset-theme"], "install", "Reset theme")
+        self._launch("scintilla-install", ["reset-theme"], "install", self._tr("Reset theme"))
 
     # Prüfungen, Updates und Aufräumen; Exit-Code 1 heißt nur: es bleiben Fehler (FAIL).
     @Slot()
     def runUpdate(self):
-        self._launch("scintilla-doctor", ["--app"], "update", "Update & clean up", (0, 1))
+        self._launch("scintilla-doctor", ["--app"], "update", self._tr("Update & clean up"), (0, 1))
 
     # Legt einen Schnappschuss an (Beschreibung optional); ohne --app, damit nichts auf Enter wartet.
     @Slot(str)
     def createSnapshot(self, description):
         description = " ".join(description.split())
         self._launch("scintilla-snapshot", ["create", *([description] if description else [])], "snapshot",
-                     "Create snapshot")
+                     self._tr("Create snapshot"))
 
     # Spielt einen Schnappschuss zurück; das Skript zeigt die Schritte und fragt selbst noch einmal.
     @Slot(int)
     def restoreSnapshot(self, number):
         if number > 0:
-            self._launch("scintilla-snapshot", ["restore", str(number)], "snapshot", f"Restore snapshot #{number}")
+            self._launch("scintilla-snapshot", ["restore", str(number)], "snapshot",
+                         self._tr("Restore snapshot #%1", number))
 
     # Testablauf ohne Systemänderung (--demo-console): Skript aus tests/fixtures.
     def startDemo(self, script):
@@ -273,6 +299,93 @@ class Backend(QObject):
     @Slot()
     def refreshSnapshots(self):
         self._poll_slow()
+
+    # ── Leistungsmodus und Windows-Neustart ──────────────────────────────────
+
+    # Liest Leistungsmodus und Gaming-Check neu (beides nur lesend, im Hintergrund).
+    @Slot()
+    def refreshGaming(self):
+        self._submit("power", collectors.power_status)
+        self._submit("gaming", collectors.gaming_checks)
+
+    # Startet "pkexec scintilla-power …" im Hintergrund; pending zeigt der Oberfläche, was gerade läuft.
+    def _run_power(self, args, pending):
+        if self._power_proc is not None:
+            return
+        helper = collectors.power_helper()
+        if not helper:
+            self.notice.emit(self._tr("scintilla-power is not installed. Run: bash install.sh apps"), "fail")
+            return
+        proc = QProcess(self)
+        proc.setStandardInputFile(QProcess.nullDevice())
+        proc.finished.connect(self._power_finished)
+        proc.errorOccurred.connect(self._power_error)
+        self._power_proc = proc
+        self._power.update(busy=True, pending=pending)
+        self.powerChanged.emit()
+        proc.start("pkexec", [helper, *args])
+
+    # Räumt nach dem Helfer auf und liest den Zustand neu.
+    def _power_done(self, message):
+        if self._power_proc is None:
+            return
+        self._power_proc.deleteLater()
+        self._power_proc = None
+        self._power.update(busy=False, pending="")
+        self.powerChanged.emit()
+        if message:
+            self.notice.emit(message, "fail")
+        self.refreshGaming()
+
+    # Meldet, wenn pkexec nicht starten konnte.
+    def _power_error(self, error):
+        if error == QProcess.FailedToStart:
+            self._power_done(self._tr("pkexec not found (package polkit)."))
+
+    # Wertet das Ende des Helfers aus; seine Fehlermeldung bleibt Englisch.
+    def _power_finished(self, code, status):
+        if self._power_proc is None:
+            return
+        errors = bytes(self._power_proc.readAllStandardError()).decode("utf-8", "replace").strip().splitlines()
+        if status == QProcess.NormalExit and code == 0:
+            self._power_done("")
+        elif code in PKEXEC_DENIED:
+            self._power_done(self._tr("Not allowed. Run once: bash install.sh apps"))
+        else:
+            self._power_done(errors[-1].removeprefix("[Error] ") if errors else self._tr("scintilla-power failed."))
+
+    # Wechselt den Leistungsmodus (power-saver, balanced, performance, gaming).
+    @Slot(str)
+    def setPowerMode(self, mode):
+        if mode in collectors.POWER_MODES:
+            self._run_power(["set", mode], mode)
+
+    # Startet einmalig Windows; die Rückfrage stellt die Oberfläche vorher.
+    @Slot()
+    def rebootWindows(self):
+        self._run_power(["reboot-windows"], "windows")
+
+    # ── Sprache und Zwischenablage ───────────────────────────────────────────
+
+    # Übersetzt einen Text der Oberfläche in die gewählte Sprache.
+    def _tr(self, text, *args):
+        return i18n.translate(self._lang, text, *args)
+
+    # Stellt die Sprache um und speichert sie; die Oberfläche zeichnet sich sofort neu.
+    @Slot(str)
+    def setLanguage(self, language):
+        if language not in i18n.LANGUAGES or language == self._lang:
+            return
+        self._lang = language
+        if not settings.save({**settings.load(), "language": language}):
+            self.notice.emit(self._tr("Could not save the settings."), "warn")
+        self.languageChanged.emit()
+
+    # Kopiert einen Text in die Zwischenablage.
+    @Slot(str)
+    def copyText(self, text):
+        QGuiApplication.clipboard().setText(text)
+        self.notice.emit(self._tr("Copied."), "info")
 
     # ── Eigenschaften für QML ────────────────────────────────────────────────
 
@@ -303,6 +416,21 @@ class Backend(QObject):
     def _get_areas(self):
         return AREAS
 
+    def _get_power(self):
+        return self._power
+
+    def _get_gaming(self):
+        return self._gaming
+
+    def _get_language(self):
+        return self._lang
+
+    def _get_translations(self):
+        return i18n.table(self._lang)
+
+    def _get_launch_options(self):
+        return collectors.STEAM_LAUNCH_OPTIONS
+
     system = Property("QVariantMap", _get_system, notify=systemChanged)
     gpu = Property("QVariantMap", _get_gpu, notify=gpuChanged)
     health = Property("QVariantMap", _get_health, notify=healthChanged)
@@ -312,3 +440,8 @@ class Backend(QObject):
     terminal = Property(QObject, _get_terminal, constant=True)
     userName = Property(str, _get_user, constant=True)
     areas = Property("QVariantList", _get_areas, constant=True)
+    power = Property("QVariantMap", _get_power, notify=powerChanged)
+    gamingChecks = Property("QVariantList", _get_gaming, notify=gamingChanged)
+    language = Property(str, _get_language, notify=languageChanged)
+    translations = Property("QVariantMap", _get_translations, notify=languageChanged)
+    launchOptions = Property(str, _get_launch_options, constant=True)

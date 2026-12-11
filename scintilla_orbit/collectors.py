@@ -1,6 +1,7 @@
 """Datensammler für das Dashboard: lesen nur, ohne sudo und ohne Qt (damit testbar)."""
 
 import glob
+import grp
 import json
 import os
 import platform
@@ -24,6 +25,10 @@ CACHE_DIR = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "sc
 DOCTOR_CACHE = CACHE_DIR / "doctor.json"
 PCI_IDS = ("/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids")
 NVIDIA_VENDOR = "0x10de"
+# Fester Pfad: Nur für ihn gilt die polkit-Aktion org.scintilla.power (pkexec ohne Passwort).
+POWER_HELPER = "/usr/local/bin/scintilla-power"
+POWER_MODES = ("power-saver", "balanced", "performance", "gaming")
+STEAM_LAUNCH_OPTIONS = "prime-run gamemoderun mangohud %command%"
 # Englische Ausgabe, damit das Auslesen unabhängig von der Systemsprache klappt.
 C_ENV = {**os.environ, "LC_ALL": "C", "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"}
 
@@ -212,3 +217,87 @@ def save_doctor_cache(data, path=DOCTOR_CACHE):
         tmp.replace(path)
     except OSError:
         pass
+
+
+# Gibt den Pfad von scintilla-power zurück (leer, wenn der Helfer nicht installiert ist).
+def power_helper(path=POWER_HELPER):
+    return path if os.access(path, os.X_OK) else ""
+
+
+# Liest den Leistungsmodus über "scintilla-power status" (nur lesend, ohne root).
+def power_status(helper=None):
+    helper = power_helper() if helper is None else helper
+    status = {"available": bool(helper), "mode": "unknown", "gaming": False, "ppd": "", "epp": "", "scx": "",
+              "scxFlags": "", "nvidiaPm": "", "nvidiaStatus": ""}
+    if not helper:
+        return status
+    code, out = run([helper, "status"], timeout=10)
+    if code == 0:
+        status.update(parsers.parse_power_status(out))
+    return status
+
+
+# Namen der Gruppen, in denen der Prozess gerade ist (erst nach dem Anmelden aktuell).
+def session_groups():
+    names = set()
+    for gid in {os.getgid(), *os.getgroups()}:
+        try:
+            names.add(grp.getgrgid(gid).gr_name)
+        except KeyError:
+            pass
+    return names
+
+
+# Wahr, wenn der Benutzer in /etc/group als Mitglied der Gruppe eingetragen ist.
+def group_has_member(group, user, sysroot=""):
+    for line in read_text(f"{sysroot}/etc/group").splitlines():
+        fields = line.split(":")
+        if len(fields) >= 4 and fields[0] == group:
+            return user in fields[3].split(",")
+    return False
+
+
+# Prüft die Spiele-Einrichtung nur über Dateien (pacman-Datenbank, Starter, Gruppen): führt nichts aus und weckt
+# die Nvidia-Karte nicht. Jede Prüfung: Name, Status (OK oder WARN) und ein fester englischer Text.
+def gaming_checks(sysroot="", home=None, user=None, groups=None):
+    home = Path.home() if home is None else Path(home)
+    user = pwd.getpwuid(os.getuid()).pw_name if user is None else user
+    groups = session_groups() if groups is None else groups
+    try:
+        packages = parsers.parse_pacman_local(os.listdir(f"{sysroot}/var/lib/pacman/local"))
+    except OSError:
+        packages = set()
+    checks = []
+
+    def add(name, ok, good, bad):
+        checks.append({"name": name, "status": "OK" if ok else "WARN", "detail": good if ok else bad})
+
+    def has_file(path):
+        return os.path.exists(f"{sysroot}{path}")
+
+    add("prime-run", has_file("/usr/bin/prime-run"), "available, starts programs on the Nvidia GPU",
+        "missing. Run: bash install.sh system")
+    if "gamemode" not in packages:
+        add("GameMode", False, "", "not installed. Run: bash install.sh gaming")
+    elif "gamemode" in groups:
+        add("GameMode", True, "installed, you are in the gamemode group", "")
+    elif group_has_member("gamemode", user, sysroot):
+        add("GameMode", False, "", "installed, but the gamemode group is not active yet. Log out and back in")
+    else:
+        add("GameMode", False, "", "installed, but you are not in the gamemode group. Run: bash install.sh gaming")
+    add("MangoHud", "mangohud" in packages, "installed", "not installed. Run: bash install.sh gaming")
+    add("Vulkan", "vulkan-icd-loader" in packages, "loader installed (vulkan-icd-loader)",
+        "vulkan-icd-loader is missing. Run: bash install.sh system")
+    add("Vulkan Nvidia", "nvidia-utils" in packages and has_file("/usr/share/vulkan/icd.d/nvidia_icd.json"),
+        "driver installed (nvidia-utils)", "driver missing (nvidia-utils). Run: bash install.sh system")
+    add("Vulkan Intel", "vulkan-intel" in packages and has_file("/usr/share/vulkan/icd.d/intel_icd.json"),
+        "driver installed (vulkan-intel)", "driver missing (vulkan-intel). Run: bash install.sh system")
+    execs = [line for line in read_text(home / ".local/share/applications/steam.desktop").splitlines()
+             if line.startswith("Exec=")]
+    if "steam" not in packages:
+        add("Steam", False, "", "not installed. Run: bash install.sh gaming")
+    else:
+        add("Steam", bool(execs) and all(line.startswith("Exec=prime-run ") for line in execs),
+            "launcher starts Steam with prime-run on the Nvidia GPU",
+            "launcher does not use prime-run, games start on the Intel GPU. Run: bash install.sh gaming")
+    return checks

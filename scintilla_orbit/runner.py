@@ -13,7 +13,7 @@ from pathlib import Path
 from PySide6.QtCore import Property, QObject, QProcess, QSocketNotifier, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
-from . import collectors, terminal
+from . import collectors, i18n, terminal
 
 COLUMNS = 100
 ROWS = 40
@@ -35,6 +35,8 @@ class Runner(QObject):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        # Übersetzt Meldungen (Text, Werte für %1, %2); das Backend setzt hier die gewählte Sprache ein.
+        self.translate = lambda text, *args: i18n.translate("en", text, *args)
         self._flow = ""
         self._title = ""
         self._command = ""
@@ -81,7 +83,7 @@ class Runner(QObject):
                                     close_fds=True, start_new_session=not setsid)
         except OSError as error:
             os.close(master)
-            self.message.emit(f"Could not start {argv[0]}: {error.strerror}", "fail")
+            self.message.emit(self.translate("Could not start %1: %2", argv[0], error.strerror), "fail")
             return False
         finally:
             os.close(slave)
@@ -229,7 +231,7 @@ class Runner(QObject):
         except termios.error:
             echo = True
         if echo:
-            self.message.emit("Password not sent: the terminal would show it.", "warn")
+            self.message.emit(self.translate("Password not sent: the terminal would show it."), "warn")
             return
         if self._write(password.encode() + b"\n"):
             self._mark_answered()
@@ -276,14 +278,14 @@ class Runner(QObject):
         if konsole and doctor:
             QProcess.startDetached(konsole, ["-e", doctor, "--claude"])
         else:
-            self.message.emit("Konsole or scintilla-doctor not found.", "fail")
+            self.message.emit(self.translate("Konsole or scintilla-doctor not found."), "fail")
         self.answer("n")
 
     # Kopiert das ganze Protokoll ohne Farben.
     @Slot()
     def copyAll(self):
         QGuiApplication.clipboard().setText(self._screen.plain_text())
-        self.message.emit("Log copied.", "info")
+        self.message.emit(self.translate("Log copied."), "info")
 
     # Text ohne Farben (für Tests und den Demo-Ablauf).
     def plain_text(self):

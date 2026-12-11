@@ -95,5 +95,19 @@ class MiscTest(unittest.TestCase):
         self.assertEqual(parsers.parse_install_repo(""), "")
 
 
+class PowerStatusTest(unittest.TestCase):
+    def test_power_status(self):
+        text = ("mode=balanced\ngaming=no\nppd=balanced\nepp=balance_performance\nscx=lavd_1.1.5\nscx_flags=\n"
+                "nvidia_pm=auto\nnvidia_status=suspended\nnoise\nother=1\n")
+        self.assertEqual(parsers.parse_power_status(text), {
+            "mode": "balanced", "gaming": False, "ppd": "balanced", "epp": "balance_performance", "scx": "lavd_1.1.5",
+            "scxFlags": "", "nvidiaPm": "auto", "nvidiaStatus": "suspended"})
+        self.assertEqual(parsers.parse_power_status(""), {})
+
+    def test_pacman_local(self):
+        entries = ["vulkan-intel-1:26.3.1-3", "lib32-vulkan-intel-1:26.3.1-3", "steam-1.0.0.87-3", "ALPM_DB_VERSION"]
+        self.assertEqual(parsers.parse_pacman_local(entries), {"vulkan-intel", "lib32-vulkan-intel", "steam"})
+
+
 if __name__ == "__main__":
     unittest.main()

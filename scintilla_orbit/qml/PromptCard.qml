@@ -60,7 +60,7 @@ Rectangle {
                 spacing: 2
                 OText {
                     width: parent.width
-                    text: card.secret ? "Password needed" : (card.prompt.text || "")
+                    text: card.secret ? Lang.tr("Password needed") : Lang.tr(card.prompt.text || "")
                     font.pixelSize: 15
                     font.weight: Font.Bold
                     wrapMode: Text.Wrap
@@ -69,9 +69,9 @@ Rectangle {
                 OText {
                     width: parent.width
                     visible: text !== ""
-                    text: card.secret ? (card.prompt.text || "") + "  Sent straight to sudo, never shown or saved."
-                          : card.kind === "claude" ? "Claude Code opens in Konsole with the result; the run here continues."
-                          : card.kind === "select" || card.kind === "input" ? "Type your answer below or take the default." : ""
+                    text: card.secret ? (card.prompt.text || "") + "  " + Lang.tr("Sent straight to sudo, never shown or saved.")
+                          : card.kind === "claude" ? Lang.tr("Claude Code opens in Konsole with the result; the run here continues.")
+                          : card.kind === "select" || card.kind === "input" ? Lang.tr("Type your answer below or take the default.") : ""
                     color: Theme.fgMuted
                     font.pixelSize: 12
                     wrapMode: Text.Wrap
@@ -91,7 +91,7 @@ Rectangle {
                     required property var modelData
                     kind: modelData.default ? "primary" : "ghost"
                     text: modelData.key && modelData.label.toLowerCase() !== modelData.key.toLowerCase()
-                          ? modelData.label + "  ·  " + modelData.key : modelData.label
+                          ? Lang.tr(modelData.label) + "  ·  " + modelData.key : Lang.tr(modelData.label)
                     onClicked: modelData.action === "claude" ? backend.terminal.askClaude() : backend.terminal.answer(modelData.send)
                 }
             }
@@ -106,7 +106,7 @@ Rectangle {
                 Layout.fillWidth: true
                 echoMode: TextInput.Password
                 inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase
-                placeholderText: "Password"
+                placeholderText: Lang.tr("Password")
                 placeholderTextColor: Theme.fgDim
                 color: Theme.fg
                 font.family: Theme.uiFont
@@ -123,7 +123,7 @@ Rectangle {
             }
             PillButton {
                 kind: "primary"
-                text: "Send"
+                text: Lang.tr("Send")
                 onClicked: card.sendPassword()
             }
         }
