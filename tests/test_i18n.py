@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from scintilla_orbit import collectors, i18n, settings, terminal
+from scintilla_orbit import claude, collectors, i18n, settings, terminal
 
 PACKAGE = Path(__file__).parent.parent / "scintilla_orbit"
 # tr("…") in QML, self._tr("…") und self.translate("…") in Python.
@@ -33,6 +33,7 @@ class TranslationTest(unittest.TestCase):
         texts = set(re.findall(r'"text": "([^"]+)"', source[source.index("AREAS = ["):source.index("class Backend")]))
         self.assertEqual(len(texts), 8)
         texts.update(terminal.KEY_LABELS.values())
+        texts.update([*claude.SUGGESTIONS, *claude.TOOL_VERBS.values(), *claude.ERROR_TEXTS.values()])
         with tempfile.TemporaryDirectory() as root:
             for groups in (set(), {"gamemode"}):
                 texts.update(check["detail"] for check in

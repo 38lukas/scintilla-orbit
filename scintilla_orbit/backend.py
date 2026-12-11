@@ -6,7 +6,8 @@ from concurrent.futures import ThreadPoolExecutor
 from PySide6.QtCore import Property, QObject, QProcess, QTimer, Signal, Slot
 from PySide6.QtGui import QGuiApplication
 
-from . import collectors, i18n, parsers, settings
+from . import claude, collectors, i18n, parsers, settings
+from .claude_chat import ClaudeChat
 from .runner import Runner
 
 SYSTEM_INTERVAL_MS = 2000
@@ -41,19 +42,24 @@ class Backend(QObject):
     actionChanged = Signal()
     powerChanged = Signal()
     gamingChanged = Signal()
+    protonChanged = Signal()
     languageChanged = Signal()
+    claudeChanged = Signal()
     notice = Signal(str, str)
     # Ergebnisse aus dem Hintergrund-Thread kommen über dieses Signal in den GUI-Thread.
     _delivered = Signal(str, object)
 
     # language: Sprache nur für diesen Start (--lang), ohne die gespeicherte Einstellung zu ändern.
-    def __init__(self, parent=None, language=None):
+    # claude_demo: Fixture, die das Addon Claude statt claude abspielt (schaltet es nur für diesen Start ein).
+    def __init__(self, parent=None, language=None, claude_demo=""):
         super().__init__(parent)
-        saved = settings.load().get("language")
+        saved_settings = settings.load()
+        saved = saved_settings.get("language")
         self._lang = next((lang for lang in (language, saved) if lang in i18n.LANGUAGES), i18n.system_language())
         self._power = {**collectors.power_status(helper=""), "busy": False, "pending": ""}
         self._power_proc = None
         self._gaming = []
+        self._proton = {**collectors.proton_status(helper="", fixture=""), "available": True, "loading": True}
         self._pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="orbit")
         self._pending = set()
         self._cpu_history = []
@@ -82,6 +88,12 @@ class Backend(QObject):
         self._terminal.changed.connect(self.actionChanged)
         self._terminal.finished.connect(self._flow_finished)
         self._terminal.message.connect(self.notice)
+
+        self._claude_enabled = bool(claude_demo) or saved_settings.get("claude") is True
+        self._claude_available = bool(claude_demo) or bool(claude.find_claude())
+        self._claude = ClaudeChat(self, self._claude_context, lambda: self._lang, self._tr, demo=claude_demo)
+        for signal in (self.healthChanged, self.gpuChanged, self.updatesChanged, self.claudeChanged):
+            signal.connect(self._claude_suggestions)
 
         self._delivered.connect(self._on_delivered)
         self._fast = QTimer(self, interval=SYSTEM_INTERVAL_MS)
@@ -112,6 +124,7 @@ class Backend(QObject):
             self._power_proc.finished.disconnect(self._power_finished)
             self._power_proc.errorOccurred.disconnect(self._power_error)
         self._terminal.shutdown()
+        self._claude.shutdown()
         self._pool.shutdown(wait=False, cancel_futures=True)
 
     # Führt einen Sammler im Hintergrund aus, höchstens einmal gleichzeitig je Art.
@@ -153,6 +166,9 @@ class Backend(QObject):
         self._pending.discard(kind)
         if isinstance(result, Exception):
             print(f"scintilla-orbit: {kind} collector failed: {result}")
+            if kind == "proton":
+                self._proton.update(loading=False, state="error")
+                self.protonChanged.emit()
             return
         if kind == "system":
             stats, gpu = result
@@ -177,6 +193,9 @@ class Backend(QObject):
         elif kind == "gaming":
             self._gaming = result
             self.gamingChanged.emit()
+        elif kind == "proton":
+            self._proton = {**result, "loading": False}
+            self.protonChanged.emit()
 
     # ── Doctor ───────────────────────────────────────────────────────────────
 
@@ -258,6 +277,8 @@ class Backend(QObject):
         self._poll_slow()
         if flow in ("install", "update"):
             self.recheckHealth()
+        elif flow == "proton":
+            self.refreshProton()
 
     # Installiert Bereiche (leere Liste: alle).
     @Slot(list)
@@ -307,6 +328,18 @@ class Backend(QObject):
     def refreshGaming(self):
         self._submit("power", collectors.power_status)
         self._submit("gaming", collectors.gaming_checks)
+
+    # Liest den Proton-GE-Stand neu (mit Netzabfrage, daher nur beim Öffnen der Seite und nach install).
+    @Slot()
+    def refreshProton(self):
+        self._proton["loading"] = True
+        self.protonChanged.emit()
+        self._submit("proton", collectors.proton_status)
+
+    # Installiert die neueste Proton-GE-Version eingebettet (ohne sudo).
+    @Slot()
+    def installProton(self):
+        self._launch("scintilla-proton", ["install"], "proton", self._tr("Install Proton-GE"))
 
     # Startet "pkexec scintilla-power …" im Hintergrund; pending zeigt der Oberfläche, was gerade läuft.
     def _run_power(self, args, pending):
@@ -365,6 +398,49 @@ class Backend(QObject):
     def rebootWindows(self):
         self._run_power(["reboot-windows"], "windows")
 
+    # ── Addon Claude ─────────────────────────────────────────────────────────
+
+    # Zustandsblock für Claude aus den schon gesammelten Daten.
+    def _claude_context(self):
+        return claude.build_context(self._system, self._gpu, self._power, self._health, self._get_updates(),
+                                    self._snapshots)
+
+    # Vorschläge neu ableiten; ist das Addon aus, passiert nichts.
+    def _claude_suggestions(self):
+        if self._claude_enabled:
+            self._claude.set_suggestions(claude.suggestions(self._health, self._gpu, self._get_updates()))
+
+    # Schaut erneut, ob claude installiert ist (beim Öffnen der Einstellungen).
+    @Slot()
+    def recheckClaude(self):
+        available = self._claude_available or bool(claude.find_claude())
+        if available != self._claude_available:
+            self._claude_available = available
+            self.claudeChanged.emit()
+
+    # Schaltet das Addon an oder aus und speichert die Wahl; aus heißt: Chat stoppen und leeren.
+    @Slot(bool)
+    def setClaudeEnabled(self, enabled):
+        if enabled == self._claude_enabled or (enabled and not self._claude_available):
+            return
+        self._claude_enabled = enabled
+        if not enabled:
+            self._claude.newChat()
+        if not settings.save({**settings.load(), "claude": enabled}):
+            self.notice.emit(self._tr("Could not save the settings."), "warn")
+        self.claudeChanged.emit()
+
+    # Führt einen von Claude vorgeschlagenen Befehl eingebettet aus, erst nach Bestätigung in der Oberfläche.
+    @Slot(str)
+    def runClaudeCommand(self, command):
+        command = command.strip()
+        if not command or not self._claude_enabled:
+            return
+        if self._terminal.running:
+            self.notice.emit(self._tr("%1 is still running.", self._terminal.title), "warn")
+            return
+        self._terminal.start("claude", self._tr("Command from Claude"), ["bash", "-c", command])
+
     # ── Sprache und Zwischenablage ───────────────────────────────────────────
 
     # Übersetzt einen Text der Oberfläche in die gewählte Sprache.
@@ -422,11 +498,23 @@ class Backend(QObject):
     def _get_gaming(self):
         return self._gaming
 
+    def _get_proton(self):
+        return self._proton
+
     def _get_language(self):
         return self._lang
 
     def _get_translations(self):
         return i18n.table(self._lang)
+
+    def _get_claude(self):
+        return self._claude
+
+    def _get_claude_enabled(self):
+        return self._claude_enabled
+
+    def _get_claude_available(self):
+        return self._claude_available
 
     def _get_launch_options(self):
         return collectors.STEAM_LAUNCH_OPTIONS
@@ -442,6 +530,10 @@ class Backend(QObject):
     areas = Property("QVariantList", _get_areas, constant=True)
     power = Property("QVariantMap", _get_power, notify=powerChanged)
     gamingChecks = Property("QVariantList", _get_gaming, notify=gamingChanged)
+    proton = Property("QVariantMap", _get_proton, notify=protonChanged)
     language = Property(str, _get_language, notify=languageChanged)
     translations = Property("QVariantMap", _get_translations, notify=languageChanged)
     launchOptions = Property(str, _get_launch_options, constant=True)
+    claude = Property(QObject, _get_claude, constant=True)
+    claudeEnabled = Property(bool, _get_claude_enabled, notify=claudeChanged)
+    claudeAvailable = Property(bool, _get_claude_available, notify=claudeChanged)

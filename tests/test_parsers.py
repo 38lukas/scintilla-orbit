@@ -109,5 +109,23 @@ class PowerStatusTest(unittest.TestCase):
         self.assertEqual(parsers.parse_pacman_local(entries), {"vulkan-intel", "lib32-vulkan-intel", "steam"})
 
 
+class ProtonStatusTest(unittest.TestCase):
+    def test_update(self):
+        self.assertEqual(parsers.parse_proton_status(fixture("proton-update.txt")), {
+            "valid": True, "installed": ["GE-Proton10-25", "GE-Proton10-20"], "latest": "GE-Proton10-26",
+            "steamRunning": True})
+
+    def test_empty_and_offline(self):
+        empty = parsers.parse_proton_status(fixture("proton-empty.txt"))
+        self.assertEqual((empty["valid"], empty["installed"], empty["latest"]), (True, [], "GE-Proton10-26"))
+        offline = parsers.parse_proton_status(fixture("proton-offline.txt"))
+        self.assertEqual((offline["installed"], offline["latest"], offline["steamRunning"]),
+                         (["GE-Proton10-26"], "", False))
+
+    def test_broken(self):
+        self.assertFalse(parsers.parse_proton_status(fixture("proton-broken.txt"))["valid"])
+        self.assertFalse(parsers.parse_proton_status("")["valid"])
+
+
 if __name__ == "__main__":
     unittest.main()

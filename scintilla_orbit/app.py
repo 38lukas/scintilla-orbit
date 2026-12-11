@@ -14,16 +14,20 @@ DEMO_SCRIPT = PACKAGE_DIR.parent / "tests" / "fixtures" / "fake-flow.sh"
 DEMO_SECRET = "orbit-demo-secret"
 DEMO_TIMEOUT_MS = 30_000
 DEMO_ANSWER_DELAY_MS = 500
+# Versteckte Claude-Demo (--demo-claude): spielt eine aufgezeichnete Unterhaltung statt claude ab.
+DEMO_CLAUDE = PACKAGE_DIR.parent / "tests" / "fixtures" / "claude-conversation.jsonl"
+DEMO_CLAUDE_DELAY_MS = 600
 
 
 # Liest die Kommandozeile.
 def parse_args(argv):
     parser = argparse.ArgumentParser(prog="scintilla-orbit", description="Scintilla OS dashboard")
     parser.add_argument("--screenshot", metavar="PATH", help="save a screenshot after a few seconds and quit")
-    parser.add_argument("--page", choices=["overview", "install", "health", "snapshots", "gaming", "settings"],
+    parser.add_argument("--page", choices=["overview", "install", "health", "snapshots", "gaming", "claude", "settings"],
                         default="overview", help="page to open at start")
     parser.add_argument("--lang", choices=["en", "de"], help="language for this start only (the saved setting stays)")
     parser.add_argument("--demo-console", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--demo-claude", action="store_true", help=argparse.SUPPRESS)
     return parser.parse_args(argv)
 
 
@@ -109,6 +113,9 @@ def main(argv=None):
         print("PySide6 is missing. Install it with: sudo pacman -S pyside6", file=sys.stderr)
         return 1
     from .backend import Backend
+    if args.demo_claude and not DEMO_CLAUDE.is_file():
+        print(f"Demo conversation not found: {DEMO_CLAUDE}", file=sys.stderr)
+        return 1
 
     # Eigene Komponenten auf Basic, damit der Plasma-Stil nichts überschreibt.
     QQuickStyle.setStyle("Basic")
@@ -118,7 +125,7 @@ def main(argv=None):
     app.setDesktopFileName("scintilla-orbit")
     app.setWindowIcon(QIcon.fromTheme("scintilla-orbit", QIcon(str(ICON_FILE))))
 
-    backend = Backend(language=args.lang)
+    backend = Backend(language=args.lang, claude_demo=str(DEMO_CLAUDE) if args.demo_claude else "")
     engine = QQmlApplicationEngine()
     engine.rootContext().setContextProperty("backend", backend)
     engine.setInitialProperties({"startPage": "install" if args.demo_console else args.page})
@@ -133,7 +140,10 @@ def main(argv=None):
     if args.demo_console:
         # Erst starten, wenn die Oberfläche ihre Farben an den Runner gegeben hat.
         QTimer.singleShot(300, lambda: run_demo(app, window, backend, args.screenshot))
-    elif args.screenshot:
+    elif args.demo_claude and args.page == "claude":
+        from .claude import SUGGEST_JOURNAL
+        QTimer.singleShot(DEMO_CLAUDE_DELAY_MS, lambda: backend.claude.send(backend._tr(SUGGEST_JOURNAL)))
+    if args.screenshot and not args.demo_console:
         QTimer.singleShot(SCREENSHOT_DELAY_MS, lambda: save_screenshot(app, window, args.screenshot))
     # Strg+C im Terminal beendet die App sofort.
     signal.signal(signal.SIGINT, signal.SIG_DFL)

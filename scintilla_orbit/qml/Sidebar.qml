@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 
-// Linke Navigation: Logo oben, Seiten, unten die gerade laufende Aktion, der Leistungsmodus und die Einstellungen.
+// Linke Navigation: Logo oben, Seiten (Claude nur mit Addon), unten die gerade laufende Aktion, der Leistungsmodus und die Einstellungen.
 Rectangle {
     id: side
     property int current: 0
@@ -100,6 +100,16 @@ Rectangle {
             badgeColor: Theme.accentBright
             onClicked: side.selected(4)
         }
+        NavButton {
+            Layout.fillWidth: true
+            visible: backend.claudeEnabled
+            text: "Claude"
+            icon: "../assets/claude.svg"
+            active: side.current === 5
+            badge: backend.claude.busy ? "…" : ""
+            badgeColor: Theme.accentBright
+            onClicked: side.selected(5)
+        }
 
         Item { Layout.fillHeight: true }
 
@@ -152,8 +162,8 @@ Rectangle {
             Layout.topMargin: 6
             text: Lang.tr("Settings")
             icon: "../assets/settings.svg"
-            active: side.current === 5
-            onClicked: side.selected(5)
+            active: side.current === 6
+            onClicked: side.selected(6)
         }
 
         // Aktueller Leistungsmodus; ein Klick führt zur Seite Gaming.

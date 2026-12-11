@@ -168,6 +168,24 @@ def parse_power_status(text):
     return result
 
 
+# Liest "scintilla-proton status" (key=value); valid ist falsch, wenn keine bekannte Zeile dabei war.
+def parse_proton_status(text):
+    result = {"valid": False, "installed": [], "latest": "", "steamRunning": False}
+    for line in text.splitlines():
+        key, sep, value = line.partition("=")
+        value = value.strip()
+        if not sep or key not in ("installed", "latest", "steam_running"):
+            continue
+        result["valid"] = True
+        if key == "installed":
+            result["installed"] = [name.strip() for name in value.split(",") if name.strip()]
+        elif key == "latest":
+            result["latest"] = value
+        else:
+            result["steamRunning"] = value == "yes"
+    return result
+
+
 # Gibt die Namen der installierten Pakete aus den Ordnernamen der pacman-Datenbank zurück (name-version-release).
 def parse_pacman_local(entries):
     return {entry.rsplit("-", 2)[0] for entry in entries if entry.count("-") >= 2}

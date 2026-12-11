@@ -9,7 +9,8 @@ ApplicationWindow {
 
     // Startseite aus der Kommandozeile (--page).
     property string startPage: "overview"
-    property int page: Math.max(0, ["overview", "install", "health", "snapshots", "gaming", "settings"].indexOf(startPage))
+    readonly property var pageNames: ["overview", "install", "health", "snapshots", "gaming", "claude", "settings"]
+    property int page: Math.max(0, pageNames.indexOf(startPage))
     property double now: Date.now()
     // Nur animieren, solange das Fenster zu sehen ist.
     readonly property bool animating: visible && visibility !== Window.Minimized && visibility !== Window.Hidden
@@ -31,6 +32,11 @@ ApplicationWindow {
             quitDialog.open()
         }
     }
+
+    // Addon Claude aus: dessen Seite gibt es nicht mehr.
+    readonly property bool claudeOn: backend.claudeEnabled
+    onClaudeOnChanged: if (!claudeOn && page === 5) page = 0
+    Component.onCompleted: if (!claudeOn && page === 5) page = 0
 
     Timer {
         interval: 1000
@@ -63,7 +69,7 @@ ApplicationWindow {
                 current: window.page
                 animating: window.animating
                 onSelected: index => window.page = index
-                onShowRun: flow => window.page = Math.max(1, ["", "install", "update", "snapshot"].indexOf(flow))
+                onShowRun: flow => window.page = ({ install: 1, update: 2, snapshot: 3, proton: 4, claude: 5 })[flow] || 1
             }
 
             StackLayout {
@@ -86,9 +92,16 @@ ApplicationWindow {
                     onNavigate: index => window.page = index
                 }
                 InstallPage {}
-                HealthPage { now: window.now }
+                HealthPage {
+                    now: window.now
+                    onAskClaude: question => {
+                        backend.claude.draft = question
+                        window.page = 5
+                    }
+                }
                 SnapshotsPage {}
                 GamingPage { active: window.page === 4 }
+                ClaudePage { active: window.page === 5 }
                 SettingsPage {}
             }
         }

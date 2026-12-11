@@ -6,6 +6,8 @@ import QtQuick.Controls.Basic
 Item {
     id: root
     property double now: Date.now()
+    // Addon Claude: Frage zu einer WARN/FAIL-Zeile, Main springt damit auf die Seite Claude.
+    signal askClaude(string question)
 
     Flickable {
         id: page
@@ -178,10 +180,20 @@ Item {
                                 font.weight: Font.Bold
                                 font.pixelSize: 13
                             }
+                            PillButton {
+                                id: ask
+                                anchors.right: parent.right
+                                anchors.rightMargin: 6
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: backend.claudeEnabled && (parent.modelData.status === "WARN" || parent.modelData.status === "FAIL")
+                                text: Lang.tr("Ask Claude")
+                                onClicked: root.askClaude(Lang.tr("scintilla-doctor reports %1: %2. What does it mean and how do I fix it?",
+                                                                  parent.modelData.name, parent.modelData.detail))
+                            }
                             OText {
                                 id: detail
                                 anchors.left: name.right
-                                anchors.right: parent.right
+                                anchors.right: ask.visible ? ask.left : parent.right
                                 anchors.rightMargin: 10
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: parent.modelData.detail

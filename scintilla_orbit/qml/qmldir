@@ -5,6 +5,7 @@ Bar 1.0 Bar.qml
 Card 1.0 Card.qml
 CardTitle 1.0 CardTitle.qml
 Chip 1.0 Chip.qml
+ClaudePage 1.0 ClaudePage.qml
 ConfirmDialog 1.0 ConfirmDialog.qml
 ConsoleView 1.0 ConsoleView.qml
 GamingPage 1.0 GamingPage.qml

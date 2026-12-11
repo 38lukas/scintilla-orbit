@@ -142,6 +142,37 @@ class PowerHelperTest(unittest.TestCase):
                          (True, "gaming", True, "performance", "--performance"))
 
 
+class ProtonTest(unittest.TestCase):
+    def test_state(self):
+        self.assertEqual(collectors.proton_state([], "GE-Proton10-26"), "none")
+        self.assertEqual(collectors.proton_state([], ""), "none")
+        self.assertEqual(collectors.proton_state(["GE-Proton10-25"], ""), "offline")
+        self.assertEqual(collectors.proton_state(["GE-Proton10-26", "GE-Proton10-25"], "GE-Proton10-26"), "current")
+        self.assertEqual(collectors.proton_state(["GE-Proton10-25"], "GE-Proton10-26"), "update")
+
+    def test_missing_command(self):
+        status = collectors.proton_status(helper="", fixture="")
+        self.assertEqual((status["available"], status["state"]), (False, "missing"))
+
+    def test_fixtures(self):
+        cases = {"proton-update.txt": "update", "proton-empty.txt": "none", "proton-offline.txt": "offline",
+                 "proton-broken.txt": "error"}
+        for name, state in cases.items():
+            status = collectors.proton_status(helper="", fixture=str(FIXTURES / name))
+            self.assertEqual((status["available"], status["state"]), (True, state), name)
+
+    def test_status_from_command(self):
+        with tempfile.TemporaryDirectory() as root:
+            helper = Path(root, "scintilla-proton")
+            helper.write_text("#!/bin/sh\n[ \"$1\" = status ] || exit 1\n"
+                              "printf 'installed=GE-Proton10-26\\nlatest=GE-Proton10-26\\nsteam_running=no\\n'\n")
+            helper.chmod(0o755)
+            status = collectors.proton_status(str(helper), fixture="")
+            self.assertEqual((status["state"], status["installed"]), ("current", ["GE-Proton10-26"]))
+            helper.write_text("#!/bin/sh\nexit 1\n")
+            self.assertEqual(collectors.proton_status(str(helper), fixture="")["state"], "error")
+
+
 class CacheTest(unittest.TestCase):
     def test_round_trip(self):
         with tempfile.TemporaryDirectory() as root:

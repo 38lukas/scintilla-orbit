@@ -240,6 +240,20 @@ DE = {
     "Nvidia power saving": "Nvidia-Stromsparen",
     "off, GPU stays awake": "aus, Karte bleibt wach",
     "automatic": "automatisch",
+    "Up to date": "Aktuell",
+    "Update available": "Update verfügbar",
+    "Not installed": "Nicht installiert",
+    "Offline": "Offline",
+    "Status unreadable": "Status nicht lesbar",
+    "Installed": "Installiert",
+    "Latest": "Neueste",
+    "Update": "Aktualisieren",
+    "Install Proton-GE": "Proton-GE installieren",
+    "scintilla-proton is missing. Run: bash install.sh gaming": "scintilla-proton fehlt. Starte: bash install.sh gaming",
+    "Steam is running. Restart Steam so it sees a new Proton-GE version.":
+        "Steam läuft. Starte Steam neu, damit es eine neue Proton-GE-Version sieht.",
+    "Tip: pick Proton-GE per game in Steam under Properties > Compatibility.":
+        "Tipp: Wähle Proton-GE in Steam pro Spiel unter Eigenschaften > Kompatibilität.",
     "Gaming check": "Gaming-Check",
     "%1 of %2 OK": "%1 von %2 OK",
     "Tip: set this as the launch option of a game in Steam (Properties > General). Orbit cannot check it.":
@@ -262,6 +276,53 @@ DE = {
     "launcher starts Steam with prime-run on the Nvidia GPU": "Starter öffnet Steam mit prime-run auf der Nvidia-Karte",
     "launcher does not use prime-run, games start on the Intel GPU. Run: bash install.sh gaming":
         "Starter nutzt prime-run nicht, Spiele laufen auf der Intel-Grafik. Starte: bash install.sh gaming",
+
+    # Addon Claude
+    "Ask Claude Code about your system. It only reads; commands run only after you confirm.":
+        "Frag Claude Code zu deinem System. Es liest nur; Befehle laufen erst nach deiner Bestätigung.",
+    "New chat": "Neuer Chat",
+    "What do you want to know about your system?": "Was möchtest du über dein System wissen?",
+    "Claude is thinking…": "Claude denkt nach…",
+    "System state is sent along": "Systemzustand wird mitgeschickt",
+    "Show what is sent": "Zeigen, was gesendet wird",
+    "Hide": "Ausblenden",
+    "No data collected yet.": "Noch keine Daten gesammelt.",
+    "Ask something, e.g. why the journal fills up": "Frag etwas, z. B. warum das Journal volläuft",
+    "Run this command?": "Diesen Befehl ausführen?",
+    "It runs in the console here. If it needs sudo, Orbit asks for your password there.":
+        "Er läuft hier in der Konsole. Braucht er sudo, fragt Orbit dort nach deinem Passwort.",
+    "Run": "Ausführen",
+    "Run in console": "In Konsole ausführen",
+    "Command from Claude": "Befehl von Claude",
+    "scintilla-doctor reports %1: %2. What does it mean and how do I fix it?":
+        "scintilla-doctor meldet %1: %2. Was bedeutet das und wie behebe ich es?",
+    "Why are there so many errors in the journal?": "Warum so viele Fehler im Journal?",
+    "Why does my Nvidia GPU not go to sleep?": "Warum schläft meine Nvidia-Karte nicht?",
+    "What do the failed checks mean and how do I fix them?": "Was bedeuten die fehlgeschlagenen Prüfungen und wie behebe ich sie?",
+    "Is it safe to install the pending updates now?": "Kann ich die offenen Updates jetzt gefahrlos installieren?",
+    "How is my system doing?": "Wie geht es meinem System?",
+    "What takes up the most disk space?": "Was belegt den meisten Speicherplatz?",
+    "How do I get the most out of my battery?": "Wie hält mein Akku am längsten?",
+    "runs %1": "führt %1 aus",
+    "reads %1": "liest %1",
+    "searches %1": "sucht %1",
+    "lists %1": "listet %1",
+    "Claude Code is not installed. Run: %1": "Claude Code ist nicht installiert. Starte: %1",
+    "Claude Code is not logged in. Open Konsole, run claude and log in with /login.":
+        "Claude Code ist nicht angemeldet. Öffne Konsole, starte claude und melde dich mit /login an.",
+    "Your Claude usage limit is reached. Try again later.": "Dein Claude-Kontingent ist aufgebraucht. Versuch es später noch einmal.",
+    "No connection to Claude. Check the network and try again.":
+        "Keine Verbindung zu Claude. Prüfe das Netzwerk und versuch es noch einmal.",
+    "Claude reported an error: %1": "Claude meldet einen Fehler: %1",
+    "Could not start claude.": "claude ließ sich nicht starten.",
+    "exit %1": "Exit-Code %1",
+    "Stopped.": "Gestoppt.",
+    "Addon Claude": "Addon Claude",
+    "Claude Code not installed": "Claude Code nicht installiert",
+    "Claude chat in Orbit": "Claude-Chat in Orbit",
+    "Asks the installed Claude Code (your login, no API key) and sends the system state along. Off by default.":
+        "Fragt das installierte Claude Code (dein Login, kein API-Schlüssel) und schickt den Systemzustand mit. Standardmäßig aus.",
+    "Install Claude Code: bash install.sh claude": "Claude Code installieren: bash install.sh claude",
 
     # Einstellungen
     "Saved in ~/.config/scintilla-orbit/settings.json.": "Gespeichert in ~/.config/scintilla-orbit/settings.json.",

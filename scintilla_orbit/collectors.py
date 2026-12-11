@@ -28,6 +28,8 @@ NVIDIA_VENDOR = "0x10de"
 # Fester Pfad: Nur für ihn gilt die polkit-Aktion org.scintilla.power (pkexec ohne Passwort).
 POWER_HELPER = "/usr/local/bin/scintilla-power"
 POWER_MODES = ("power-saver", "balanced", "performance", "gaming")
+# Nur zum Testen: Datei mit einer status-Ausgabe statt des echten Befehls (Screenshots ohne Netz und Steam).
+PROTON_FIXTURE_ENV = "SCINTILLA_ORBIT_PROTON_STATUS"
 STEAM_LAUNCH_OPTIONS = "prime-run gamemoderun mangohud %command%"
 # Englische Ausgabe, damit das Auslesen unabhängig von der Systemsprache klappt.
 C_ENV = {**os.environ, "LC_ALL": "C", "GIT_TERMINAL_PROMPT": "0", "GIT_OPTIONAL_LOCKS": "0"}
@@ -301,3 +303,32 @@ def gaming_checks(sysroot="", home=None, user=None, groups=None):
             "launcher starts Steam with prime-run on the Nvidia GPU",
             "launcher does not use prime-run, games start on the Intel GPU. Run: bash install.sh gaming")
     return checks
+
+
+# Zustand für die Karte: current, update, none (nicht installiert), offline (keine neueste Version bekannt).
+def proton_state(installed, latest):
+    if not installed:
+        return "none"
+    if not latest:
+        return "offline"
+    return "current" if latest in installed else "update"
+
+
+# Liest "scintilla-proton status" (fragt das Netz, kann dauern); available ist falsch, wenn der Befehl fehlt.
+def proton_status(helper=None, fixture=None):
+    fixture = os.environ.get(PROTON_FIXTURE_ENV, "") if fixture is None else fixture
+    helper = find_command("scintilla-proton") if helper is None else helper
+    status = {"available": bool(helper or fixture), "installed": [], "latest": "", "steamRunning": False,
+              "state": "missing"}
+    if fixture:
+        code, out = 0, read_text(fixture)
+    elif helper:
+        code, out = run([helper, "status"], timeout=60)
+    else:
+        return status
+    parsed = parsers.parse_proton_status(out) if code == 0 else {"valid": False}
+    if not parsed["valid"]:
+        return {**status, "state": "error"}
+    status.update(installed=parsed["installed"], latest=parsed["latest"], steamRunning=parsed["steamRunning"],
+                  state=proton_state(parsed["installed"], parsed["latest"]))
+    return status
